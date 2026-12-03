@@ -5,12 +5,18 @@
 * Tactical Proximity Scanner: Scans a 10-foot radius around each active thrall to display nearby enemies and friendly units at a glance.
 * Integrates cleanly with my AOE-Easy-Resolve module for Necrotic bomb, Life Tap, Blood Infusion, and more to come. 
 * Thralls display how many friendlies and enemies are within 10 feet in order to give the best indication of when to Necrotic Bomb. 
+
+![Command Deck next to a fight in progress: thrall rows with Strike, Execute and Dismiss, and the spell buttons below](content/command-deck.webp)
+
 **Custom Presets & Family Tree**
 * Custom Identities: Configure custom unique thrall identities via actor flags.
 * Randomized Adjective Generator: Automatically prefixes summons with modifiers like "Angry", "Putrid", or "Moth-Eaten" from a robust adjective pool.
 **Automated Spell Integration**
 * Necrotic Bomb: Automatically handles emanation templates, fortitude saves, and custom void versus vitality type-swapping toggles directly embedded inside chat cards.
 * Blood Infusion & Life Tap: Full integration with area-of-effect resolution tools, stripping bleed immunities, applying persistent damage, managing drained conditions, and routing siphon healing to eligible allies.
+
+![Thrall Strike attack and damage cards in the module colors, and a Necrotic Bomb resolve card with Void and Vitality toggles per target](content/chat-cards.webp)
+
 **Secure Multiplayer & Socketlib Integration**
 * Player Summon Requests: Players can initiate summoning rituals and place ghost previews on the canvas.
 * GM Approval Workflow: Leverages socketlib to securely route spawn requests to the GM.
@@ -28,6 +34,12 @@
 * Visibility follows PF2e's aura rules: the zone is visible when the scene has Token Vision on, during an encounter, or when a tendril is selected or hovered (hold Alt to show all). Saves and damage work either way.
 * Zone Appearance (Default Thrall Look, Bloody Tendril): Outline (default, a calm red outline), Outrider: Dramatis (a random tile per tendril from the 0utrider/dramatis repo, picked by your Grim Fascination: Blood, Bone, Flesh or Spirit; otherwise the neutral template set), or Custom file(s) (a path or a local wildcard). Opacity defaults to 0.30. If a tile can't load, the outline is used instead.
 * Thralls and tendrils spawn with the party alliance so players can see their auras and PF2e treats them as allies.
+
+| Outline (default) | Outrider: Dramatis (Grim Fascination: Blood) |
+| --- | --- |
+| ![Bloody Tendrils with the default outline zone](content/tendrils-outline.webp) | ![Bloody Tendrils with Dramatis tiles](content/tendrils-dramatis.webp) |
+
+![Default Thrall Look for the Bloody Tendril, with the Zone Appearance options](content/default-look-tendril.webp)
 
 **Token art**
 * Wildcard art: any image path can be a pattern such as `path/to/art/thrall-*.webp`; one matching file is picked at random each time a thrall is summoned.
