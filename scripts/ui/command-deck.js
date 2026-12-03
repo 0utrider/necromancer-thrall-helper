@@ -110,6 +110,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         const necroToken = actor?.getActiveTokens()?.[0] || canvas.tokens?.placeables?.find(t => t.actor?.id === this.necroId);
         const thrallDocs = getActorThrallTokens(actor, { includeReanimated: false });
 
+        const tendrilReachFt = game.settings.get("necromancer-thrall-helper", "tendrilReach") ? 10 : 5;
         const activeThralls = thrallDocs.map(t => {
             const tokenObj = t.object;
             // A reskinned summon keeps its base creature name in a flag; kind checks use that.
@@ -154,6 +155,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
                 distClass: !hasMasterDist ? "" : (distToMaster > 60 ? "out-far" : (distToMaster > 30 ? "out-mid" : "in-range")),
                 kindName,
                 isTendril: !!t.flags?.["necromancer-thrall-helper"]?.tendrilTetherId,
+                tendrilReachFt,
                 isConglomerate: kindName.toLowerCase().includes("conglomerate"),
                 isLivingGraveyard: kindName.includes("Living Graveyard")
             };
