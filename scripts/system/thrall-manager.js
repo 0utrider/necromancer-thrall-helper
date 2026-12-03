@@ -273,6 +273,36 @@ export function getGrantedSlugs(actor, featureSlug) {
 }
 
 /**
+ * Summons spawn with PF2e's size autoscale off, so the Scale (Ratio) field in Token Config is
+ * unlocked and the scale set in the Default Look / Portfolio is what the token shows. A payload
+ * that sets `flags.pf2e.autoscale` itself keeps its value. Runs on the GM side of every spawn.
+ */
+export function unlockTokenScale(payload) {
+    if (payload.flags?.pf2e?.autoscale !== undefined) return payload;
+    foundry.utils.setProperty(payload, "flags.pf2e.autoscale", false);
+    return payload;
+}
+
+/**
+ * Reskin name: the token (canvas label, chat speaker) shows `displayName`, while the actor keeps
+ * its own name. The sheet's Public Notes start with a line naming the base creature.
+ */
+export function applyDisplayName(payload, displayName) {
+    const name = typeof displayName === "string" ? displayName.trim() : "";
+    if (!name) return payload;
+    const baseActor = game.actors.get(payload.actorId);
+    const baseName = baseActor?.name || payload.name || "";
+    payload.name = name;
+    if (!baseName || baseName === name) return payload;
+    foundry.utils.setProperty(payload, "flags.necromancer-thrall-helper.baseName", baseName);
+    if (!baseActor) return payload;
+    const baseNotes = baseActor.system?.details?.publicNotes ?? "";
+    const line = `<p><em>${foundry.utils.escapeHTML(baseName)}</em>, shown as <strong>${foundry.utils.escapeHTML(name)}</strong>.</p>`;
+    foundry.utils.setProperty(payload, "delta.system.details.publicNotes", line + baseNotes);
+    return payload;
+}
+
+/**
  * Module-spawned allies (anything with a masterId) join the party alliance: PF2e only draws auras
  * for players, and counts flanking and ally/enemy targeting, from `system.details.alliance`.
  * Unlinked tokens carry it on their actor delta. A source actor with a deliberately different
@@ -589,8 +619,14 @@ export async function prepareThrallPayload(necroActor, presetId = "default", { e
         finalName = `${randomAdjective} ${preset.name}`;
     }
 
+    const defaultName = (necroActor.getFlag("necromancer-thrall-helper", "defaultThrallName") || "").trim();
+    if (preset?.id === "default" && defaultName) {
+        finalName = finalName.endsWith(preset.name) ? finalName.slice(0, -preset.name.length) + defaultName : defaultName;
+    }
+
     if (preset) {
-        tokenData.name = finalName;
+        if (preset.id === "default" && defaultName) applyDisplayName(tokenData, finalName);
+        else tokenData.name = finalName;
         tokenData.texture.src = preset.img;
         
         if (preset.scale !== undefined) {

@@ -580,7 +580,7 @@ Hooks.on("hoverToken", (token, hovered) => {
 
 Hooks.on("preDeleteToken", (tokenDoc, _options, userId) => {
     if (game.user.id !== userId) return;
-    const isPerfected = tokenDoc.getFlag("necromancer-thrall-helper", "isPerfectedThrall") || tokenDoc.name.includes("Perfected");
+    const isPerfected = tokenDoc.getFlag("necromancer-thrall-helper", "isPerfectedThrall") || (tokenDoc.getFlag("necromancer-thrall-helper", "baseName") ?? tokenDoc.name).includes("Perfected");
     if (isPerfected) {
         const hp = tokenDoc.actor?.system?.attributes?.hp?.value || 0;
         if (hp <= 0) return true;
@@ -755,7 +755,7 @@ Hooks.on("createChatMessage", async (message) => {
             if (alliance !== "party" && disp !== CONST.TOKEN_DISPOSITIONS.FRIENDLY) {
                 const lancers = canvas.tokens.placeables.filter(t => {
                     if (!t.actor || (t.actor.system?.attributes?.hp?.value <= 0)) return false;
-                    const isLancer = t.document.getFlag("necromancer-thrall-helper", "isSkeletalLancer") || t.name.toLowerCase().includes("lancer");
+                    const isLancer = t.document.getFlag("necromancer-thrall-helper", "isSkeletalLancer") || (t.document.getFlag("necromancer-thrall-helper", "baseName") ?? t.name).toLowerCase().includes("lancer");
                     const hasMaster = t.document.getFlag("necromancer-thrall-helper", "masterId");
                     return isLancer && hasMaster;
                 });

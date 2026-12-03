@@ -1,4 +1,4 @@
-import { applyArtFallback, applyPartyAlliance, resolvePendingWildcard } from "./thrall-manager.js";
+import { applyArtFallback, applyPartyAlliance, resolvePendingWildcard, unlockTokenScale } from "./thrall-manager.js";
 import { finalizePendingZone } from "./tendril-zone.js";
 import { notify, notifyForce } from "./notify.js";
 
@@ -289,6 +289,7 @@ async function requestSpawnBatch({ sceneId, necroId, items = [] } = {}) {
             await finalizePendingZone(data);
             applyPartyAlliance(data);
             applyArtFallback(data);
+            unlockTokenScale(data);
             spawnData.push(data);
         }
         const created = await scene.createEmbeddedDocuments("Token", spawnData);
@@ -472,6 +473,7 @@ export async function executeSpawn(payload, sceneId = canvas.scene?.id, extras =
         await finalizePendingZone(spawnData);
         applyPartyAlliance(spawnData);
         applyArtFallback(spawnData);
+        unlockTokenScale(spawnData);
         const createdTokens = await scene.createEmbeddedDocuments("Token", [spawnData]);
         
         if (createdTokens && createdTokens.length > 0 && canvas.scene?.id === scene.id) {

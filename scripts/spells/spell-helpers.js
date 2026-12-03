@@ -1,5 +1,5 @@
 import { DMG_COLORS } from "../system/dmg-palette.js";
-import { getGrantedSlugs, resolveImageSet, applyRingArt, tokenPortrait } from "../system/thrall-manager.js";
+import { getGrantedSlugs, resolveImageSet, applyRingArt, tokenPortrait, applyDisplayName } from "../system/thrall-manager.js";
 import { notify, notifyForce } from "../system/notify.js";
 import { effectColorNum } from "../system/effect-colors.js";
 import { executeDeleteBatch } from "../system/socket.js";
@@ -232,6 +232,7 @@ export async function applyCustomVisuals(payload, actor, typePrefix) {
     if (effectiveRingScale !== undefined && payload.ring?.subject) {
         payload.ring.subject.scale = effectiveRingScale;
     }
+    applyDisplayName(payload, actor.getFlag("necromancer-thrall-helper", `${typePrefix}Name`));
     return payload;
 }
 
