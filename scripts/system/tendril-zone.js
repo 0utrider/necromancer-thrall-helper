@@ -10,7 +10,7 @@ const ZONE_RED = "#c0392b";
 const MANIFEST_PATH = `modules/${MODULE}/data/dramatis-tendrils.json`;
 const GITHUB_LISTING = "https://api.github.com/repos/0utrider/dramatis/contents/tiles/bloody-tendrils";
 export const TENDRIL_EFFECT_UUID = `Compendium.${MODULE}.necro-effects.Item.necroTendrilZone`;
-export const ZONE_DEFAULTS = { mode: "outline", customPath: "", alpha: 0.3 };
+export const ZONE_DEFAULTS = { mode: "outline", customPath: "", alpha: 0.3, scale: 1 };
 
 // Grim Fascination slug -> Dramatis style. Anything else uses the neutral "template" set.
 const STYLE_FOR_FASCINATION = { blood: "bloody", bone: "bone", flesh: "flesh", spirit: "spirit" };
@@ -25,10 +25,12 @@ function warnOnce(key, message) {
 export function getZoneConfig(actor) {
     const saved = actor?.getFlag(MODULE, "tendrilZone") ?? {};
     const alpha = Number(saved.alpha);
+    const scale = Number(saved.scale);
     return {
         mode: ["outline", "dramatis", "custom"].includes(saved.mode) ? saved.mode : ZONE_DEFAULTS.mode,
         customPath: typeof saved.customPath === "string" ? saved.customPath : "",
-        alpha: Number.isFinite(alpha) ? Math.min(1, Math.max(0.05, alpha)) : ZONE_DEFAULTS.alpha
+        alpha: Number.isFinite(alpha) ? Math.min(1, Math.max(0.05, alpha)) : ZONE_DEFAULTS.alpha,
+        scale: Number.isFinite(scale) ? Math.min(5, Math.max(0.25, scale)) : ZONE_DEFAULTS.scale
     };
 }
 
@@ -59,11 +61,11 @@ export function outlineAppearance(alpha = ZONE_DEFAULTS.alpha) {
     };
 }
 
-export function tileAppearance(src, alpha = ZONE_DEFAULTS.alpha) {
+export function tileAppearance(src, alpha = ZONE_DEFAULTS.alpha, scale = ZONE_DEFAULTS.scale) {
     return {
         border: null,
         highlight: { color: ZONE_RED, alpha: 0.1 },
-        texture: { src, alpha, scale: 1, loop: true }
+        texture: { src, alpha, scale, loop: true }
     };
 }
 
@@ -131,7 +133,7 @@ export async function buildZoneAppearance(actor) {
 
     if (cfg.mode === "dramatis") {
         const src = await pickDramatisTile(actor);
-        if (src && await textureLoads(src)) return { appearance: tileAppearance(src, cfg.alpha), pending: null };
+        if (src && await textureLoads(src)) return { appearance: tileAppearance(src, cfg.alpha, cfg.scale), pending: null };
         warnOnce("dramatis", "Couldn't load the Outrider: Dramatis tendril art (offline?). Using the outline instead.");
         return outline;
     }
@@ -147,14 +149,14 @@ export async function buildZoneAppearance(actor) {
             warnOnce("custom-remote-wild", "Wildcards only work for files on this server, not remote URLs. Using the outline instead.");
             return outline;
         }
-        if (!canBrowseFiles()) return { appearance: outline.appearance, pending: { path, alpha: cfg.alpha } };
+        if (!canBrowseFiles()) return { appearance: outline.appearance, pending: { path, alpha: cfg.alpha, scale: cfg.scale } };
         if (!(await listWildcardMatches(path)).length) {
             warnOnce("custom-nomatch", `No files match "${path}". Using the outline instead.`);
             return outline;
         }
     }
     const src = await resolveImagePath(path);
-    if (await textureLoads(src)) return { appearance: tileAppearance(src, cfg.alpha), pending: null };
+    if (await textureLoads(src)) return { appearance: tileAppearance(src, cfg.alpha, cfg.scale), pending: null };
     warnOnce("custom-load", `Couldn't load the tendril zone art "${path}". Using the outline instead.`);
     return outline;
 }
@@ -213,7 +215,7 @@ export async function finalizePendingZone(payload) {
     const matches = await listWildcardMatches(pending.path);
     if (!matches.length) return payload; // keeps the outline
     const src = await resolveImagePath(pending.path);
-    if (await textureLoads(src)) rule.appearance = tileAppearance(src, pending.alpha);
+    if (await textureLoads(src)) rule.appearance = tileAppearance(src, pending.alpha, pending.scale);
     return payload;
 }
 

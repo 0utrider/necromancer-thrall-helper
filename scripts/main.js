@@ -1,5 +1,5 @@
 import { ThrallCommandDeck } from "./ui/command-deck.js";
-import { dedupeSceneThrallStrikes } from "./spells/thrall-strike.js";
+import { dedupeSceneThrallStrikes, syncTendrilReach } from "./spells/thrall-strike.js";
 import { registerDicerSettings, setupDicerThemes } from "./system/dicer-themes.js";
 import { registerNecroChatFx, registerStrikeArtSetting } from "./system/chat-fx.js";
 import { setupTransientEffectHooks } from "./system/transient-effects.js";
@@ -116,6 +116,16 @@ Hooks.once("init", () => {
         config: true,
         type: Boolean,
         default: true
+    });
+
+    game.settings.register("necromancer-thrall-helper", "tendrilReach", {
+        name: "Bloody Tendril Strikes Have Reach",
+        hint: "Bloody Tendrils gives the tendril's Strike a reach of 10 feet, so its Strike gets the reach trait, which PF2e also uses for flanking. Disable to give tendrils a 5-foot Strike instead (house rule).",
+        scope: "world",
+        config: true,
+        type: Boolean,
+        default: true,
+        onChange: () => syncTendrilReach()
     });
 
     game.settings.register("necromancer-thrall-helper", "suppressBrowseWarning", {

@@ -1,4 +1,4 @@
-import { applyArtFallback, applyPartyAlliance, resolvePendingWildcard } from "./thrall-manager.js";
+import { applyArtFallback, applyPartyAlliance, importBaseThrall, resolvePendingWildcard, unlockTokenScale } from "./thrall-manager.js";
 import { finalizePendingZone } from "./tendril-zone.js";
 import { notify, notifyForce } from "./notify.js";
 
@@ -289,6 +289,7 @@ async function requestSpawnBatch({ sceneId, necroId, items = [] } = {}) {
             await finalizePendingZone(data);
             applyPartyAlliance(data);
             applyArtFallback(data);
+            unlockTokenScale(data);
             spawnData.push(data);
         }
         const created = await scene.createEmbeddedDocuments("Token", spawnData);
@@ -451,6 +452,7 @@ export const setupSocket = () => {
             socketlibSocket.register("deleteTokenAsGM", deleteTokenAsGM);
             socketlibSocket.register("deleteTokensAsGM", deleteTokensAsGM);
             socketlibSocket.register("createHazardAsGM", createHazardAsGM);
+            socketlibSocket.register("importBaseThrallAsGM", async () => (await importBaseThrall())?.id ?? null);
         }
     }
     return !!socketlibSocket;
@@ -472,6 +474,7 @@ export async function executeSpawn(payload, sceneId = canvas.scene?.id, extras =
         await finalizePendingZone(spawnData);
         applyPartyAlliance(spawnData);
         applyArtFallback(spawnData);
+        unlockTokenScale(spawnData);
         const createdTokens = await scene.createEmbeddedDocuments("Token", [spawnData]);
         
         if (createdTokens && createdTokens.length > 0 && canvas.scene?.id === scene.id) {
@@ -536,5 +539,20 @@ export async function executeHazard(regionData, drawingData, sceneId = canvas.sc
             return;
         }
         return await socketlibSocket.executeAsGM("createHazardAsGM", regionData, drawingData, sceneId);
+    }
+}
+
+/** A player's client asks the GM to import the base Thrall; resolves with its actor id, or null. */
+export async function executeImportBaseThrall() {
+    if (!socketlibSocket) {
+        notifyForce("error", "Socketlib connection not established.");
+        return null;
+    }
+    try {
+        return await socketlibSocket.executeAsGM("importBaseThrallAsGM");
+    } catch (err) {
+        console.error(err);
+        notifyForce("warn", "A GM must be connected to set up the base Thrall.");
+        return null;
     }
 }

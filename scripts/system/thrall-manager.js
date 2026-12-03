@@ -1,5 +1,6 @@
 import { notify, notifyForce } from "./notify.js";
 import { getNecroEffect } from "./effect-catalog.js";
+import { executeImportBaseThrall } from "./socket.js";
 
 export function setupHooks() {
     console.log("Necromancer Thrall Helper | Thrall management hooks standing by.");
@@ -273,6 +274,38 @@ export function getGrantedSlugs(actor, featureSlug) {
 }
 
 /**
+ * Summons spawn with PF2e's size autoscale off, so the Scale (Ratio) field in Token Config is
+ * unlocked and the scale set in the Default Look / Portfolio is what the token shows. Compendium
+ * actors carry `autoscale: true` on their prototype token, which lands in the payload, so it is
+ * always overwritten. Runs on the GM side of every spawn.
+ */
+export function unlockTokenScale(payload) {
+    foundry.utils.setProperty(payload, "flags.pf2e.autoscale", false);
+    return payload;
+}
+
+/**
+ * Reskin name: the token (canvas label, chat speaker) shows `displayName`, while the actor keeps
+ * its own name. The sheet's Public Notes start with a line naming the base creature.
+ */
+export function applyDisplayName(payload, displayName) {
+    const name = typeof displayName === "string" ? displayName.trim() : "";
+    if (!name) return payload;
+    const baseActor = game.actors.get(payload.actorId);
+    const baseName = baseActor?.name || payload.name || "";
+    payload.name = name;
+    if (!baseName || baseName === name) return payload;
+    foundry.utils.setProperty(payload, "flags.necromancer-thrall-helper.baseName", baseName);
+    if (!baseActor) return payload;
+    const baseNotes = baseActor.system?.details?.publicNotes ?? "";
+    const line = `<p><em>${foundry.utils.escapeHTML(baseName)}</em>, shown as <strong>${foundry.utils.escapeHTML(name)}</strong>.</p>`;
+    // Token data from toObject() can carry `delta: null`, which setProperty cannot walk through.
+    payload.delta ??= {};
+    foundry.utils.setProperty(payload, "delta.system.details.publicNotes", line + baseNotes);
+    return payload;
+}
+
+/**
  * Module-spawned allies (anything with a masterId) join the party alliance: PF2e only draws auras
  * for players, and counts flanking and ally/enemy targeting, from `system.details.alliance`.
  * Unlinked tokens carry it on their actor delta. A source actor with a deliberately different
@@ -505,40 +538,63 @@ export function batchExcludeIds(presets, selections, index, produced = new Set()
     return ids;
 }
 
+const findBaseThrall = () => game.actors.find(a => a.name === "Thrall" && a.getFlag("necromancer-thrall-helper", "isBaseThrall"));
+
+/**
+ * The world copy of the compendium Thrall, imported if there is none. This creates or updates a
+ * world actor, which players can't do, so it runs on the GM side (players ask over the socket).
+ */
+export async function importBaseThrall() {
+    let protoActor = findBaseThrall();
+    if (protoActor) return protoActor;
+
+    const pack = game.packs.get("necromancer-thrall-helper.necro-thralls");
+    if (!pack) {
+        notifyForce("error", "Could not find the Necromancer Thralls compendium pack.");
+        return null;
+    }
+
+    const index = await pack.getIndex();
+    const thrallEntry = index.find(a => a.name === "Thrall");
+    if (!thrallEntry) {
+        notify("error", "Could not find the 'Thrall' actor in the compendium.");
+        return null;
+    }
+
+    // A copy imported some other way (by hand, or under the compendium id) gets the flag instead of
+    // a second import over it.
+    const sourceUuid = `Compendium.${pack.collection}.Actor.${thrallEntry._id}`;
+    const existing = game.actors.get(thrallEntry._id) ?? game.actors.find(a => a._stats?.compendiumSource === sourceUuid);
+    if (existing) {
+        await existing.setFlag("necromancer-thrall-helper", "isBaseThrall", true);
+        return existing;
+    }
+
+    let folder = game.folders.find(f => f.name === "Necromancer Thralls" && f.type === "Actor");
+    if (!folder) {
+        folder = await Folder.create({
+            name: "Necromancer Thralls",
+            type: "Actor",
+            color: "#4b5563"
+        });
+    }
+
+    protoActor = await game.actors.importFromCompendium(pack, thrallEntry._id, {
+        "flags.necromancer-thrall-helper.isBaseThrall": true,
+        folder: folder.id
+    });
+    await repairActorArt(protoActor);
+    console.log("Necromancer Thrall Helper | Base Thrall safely imported into its own folder.");
+    return protoActor;
+}
+
 export async function prepareThrallPayload(necroActor, presetId = "default", { excludeIds = new Set() } = {}) {
 
-    let protoActor = game.actors.find(a => a.name === "Thrall" && a.getFlag("necromancer-thrall-helper", "isBaseThrall"));
+    let protoActor = findBaseThrall();
 
     if (!protoActor) {
-        const pack = game.packs.get("necromancer-thrall-helper.necro-thralls");
-        if (!pack) {
-            notifyForce("error", "Could not find the Necromancer Thralls compendium pack.");
-            return null;
-        }
-
-        const index = await pack.getIndex();
-        const thrallEntry = index.find(a => a.name === "Thrall");
-        if (!thrallEntry) {
-            notify("error", "Could not find the 'Thrall' actor in the compendium.");
-            return null;
-        }
-
-    
-        let folder = game.folders.find(f => f.name === "Necromancer Thralls" && f.type === "Actor");
-        if (!folder) {
-            folder = await Folder.create({
-                name: "Necromancer Thralls",
-                type: "Actor",
-                color: "#4b5563" 
-            });
-        }
-
-        protoActor = await game.actors.importFromCompendium(pack, thrallEntry._id, {
-            "flags.necromancer-thrall-helper.isBaseThrall": true,
-            folder: folder.id
-        });
-        await repairActorArt(protoActor);
-        console.log("Necromancer Thrall Helper | Base Thrall safely imported into its own folder.");
+        protoActor = game.user.isGM ? await importBaseThrall() : game.actors.get(await executeImportBaseThrall());
+        if (!protoActor) return null;
     }
 
     const necroLevel = necroActor.level || 1;
@@ -589,8 +645,14 @@ export async function prepareThrallPayload(necroActor, presetId = "default", { e
         finalName = `${randomAdjective} ${preset.name}`;
     }
 
+    const defaultName = (necroActor.getFlag("necromancer-thrall-helper", "defaultThrallName") || "").trim();
+    if (preset?.id === "default" && defaultName) {
+        finalName = finalName.endsWith(preset.name) ? finalName.slice(0, -preset.name.length) + defaultName : defaultName;
+    }
+
     if (preset) {
-        tokenData.name = finalName;
+        if (preset.id === "default" && defaultName) applyDisplayName(tokenData, finalName);
+        else tokenData.name = finalName;
         tokenData.texture.src = preset.img;
         
         if (preset.scale !== undefined) {

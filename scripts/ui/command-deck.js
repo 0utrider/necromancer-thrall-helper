@@ -110,8 +110,11 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         const necroToken = actor?.getActiveTokens()?.[0] || canvas.tokens?.placeables?.find(t => t.actor?.id === this.necroId);
         const thrallDocs = getActorThrallTokens(actor, { includeReanimated: false });
 
+        const tendrilReachFt = game.settings.get("necromancer-thrall-helper", "tendrilReach") ? 10 : 5;
         const activeThralls = thrallDocs.map(t => {
             const tokenObj = t.object;
+            // A reskinned summon keeps its base creature name in a flag; kind checks use that.
+            const kindName = t.flags?.["necromancer-thrall-helper"]?.baseName ?? t.name;
             let nearbyEnemies = 0;
             let nearbyFriendlies = 0;
 
@@ -150,8 +153,11 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
                 within30ft: !hasMasterDist || distToMaster <= 30,
                 within60ft: !hasMasterDist || distToMaster <= 60,
                 distClass: !hasMasterDist ? "" : (distToMaster > 60 ? "out-far" : (distToMaster > 30 ? "out-mid" : "in-range")),
-                isConglomerate: t.name.toLowerCase().includes("conglomerate"),
-                isLivingGraveyard: t.name.includes("Living Graveyard")
+                kindName,
+                isTendril: !!t.flags?.["necromancer-thrall-helper"]?.tendrilTetherId,
+                tendrilReachFt,
+                isConglomerate: kindName.toLowerCase().includes("conglomerate"),
+                isLivingGraveyard: kindName.includes("Living Graveyard")
             };
         });
 
@@ -192,7 +198,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
 
         const hasRecurringNightmare = hasSpell("Recurring Nightmare");
         const nightmareDestroyed = actor?.getFlag("necromancer-thrall-helper", "nightmareDestroyed") || false;
-        const activeNightmare = activeThralls.some(t => t.name.includes("Recurring Nightmare"));
+        const activeNightmare = activeThralls.some(t => t.kindName.includes("Recurring Nightmare"));
         const activeStorms = canvas.scene?.regions?.filter(r => r.getFlag("necromancer-thrall-helper", "stormRegionId")) || [];
         const activeGores = canvas.scene?.regions?.filter(r => r.getFlag("necromancer-thrall-helper", "goreRegionId")) || [];
         const activeHordes = canvas.scene?.tokens?.filter(t =>

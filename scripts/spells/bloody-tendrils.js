@@ -2,6 +2,7 @@ import { createSpawnBatch } from "../system/socket.js";
 import { notify, placementHint } from "../system/notify.js";
 import { buildTendrilEffect, noteZoneVisibility, getZoneConfig } from "../system/tendril-zone.js";
 import { getSpellDC, getOrImportActor, applyCustomVisuals, createRangeIndicator, attachGhostHUD, buildNecroSpellData } from "./spell-helpers.js";
+import { buildThrallStrikeData } from "./thrall-strike.js";
 
 export function bindBloodyTendrilsButton(deck, html) {
     const conjureBtn = html.querySelector(".conjure-tendrils-btn");
@@ -144,7 +145,8 @@ export function bindBloodyTendrilsButton(deck, html) {
             const auraFeet = 2 * canvas.scene.grid.distance;
             finalPayload.delta = finalPayload.delta || {};
             const { effect: zoneEffect, pending: zonePending } = await buildTendrilEffect(actor, auraFeet);
-            finalPayload.delta.items = [...(finalPayload.delta.items || []), zoneEffect];
+            // The Strike comes with the tendril, so it threatens (and flanks) before its first command.
+            finalPayload.delta.items = [...(finalPayload.delta.items || []), zoneEffect, buildThrallStrikeData(actor, { isTendril: true })];
             if (zonePending) foundry.utils.setProperty(finalPayload, "flags.necromancer-thrall-helper.pendingZone", zonePending);
 
             currentSpawnIndex++;

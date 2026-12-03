@@ -578,9 +578,17 @@ Hooks.on("hoverToken", (token, hovered) => {
     });
 });
 
+// Core names an unlinked token's actor after the token. A reskinned summon (display name) keeps the
+// base actor's name on its sheet, so undo that here; this hook runs after the core _preCreate.
+Hooks.on("preCreateToken", (tokenDoc) => {
+    const baseName = tokenDoc.getFlag("necromancer-thrall-helper", "baseName");
+    if (!baseName || tokenDoc.actorLink) return;
+    tokenDoc.updateSource({ delta: { name: baseName } });
+});
+
 Hooks.on("preDeleteToken", (tokenDoc, _options, userId) => {
     if (game.user.id !== userId) return;
-    const isPerfected = tokenDoc.getFlag("necromancer-thrall-helper", "isPerfectedThrall") || tokenDoc.name.includes("Perfected");
+    const isPerfected = tokenDoc.getFlag("necromancer-thrall-helper", "isPerfectedThrall") || (tokenDoc.getFlag("necromancer-thrall-helper", "baseName") ?? tokenDoc.name).includes("Perfected");
     if (isPerfected) {
         const hp = tokenDoc.actor?.system?.attributes?.hp?.value || 0;
         if (hp <= 0) return true;
@@ -755,7 +763,7 @@ Hooks.on("createChatMessage", async (message) => {
             if (alliance !== "party" && disp !== CONST.TOKEN_DISPOSITIONS.FRIENDLY) {
                 const lancers = canvas.tokens.placeables.filter(t => {
                     if (!t.actor || (t.actor.system?.attributes?.hp?.value <= 0)) return false;
-                    const isLancer = t.document.getFlag("necromancer-thrall-helper", "isSkeletalLancer") || t.name.toLowerCase().includes("lancer");
+                    const isLancer = t.document.getFlag("necromancer-thrall-helper", "isSkeletalLancer") || (t.document.getFlag("necromancer-thrall-helper", "baseName") ?? t.name).toLowerCase().includes("lancer");
                     const hasMaster = t.document.getFlag("necromancer-thrall-helper", "masterId");
                     return isLancer && hasMaster;
                 });
@@ -2178,8 +2186,9 @@ Hooks.on("updateToken", async (tokenDoc, changes) => {
     const scene = tokenDoc.parent;
     if (!tetherId || !scene) return;
     const size = scene.grid.size;
-    const cx = tokenDoc.x + (tokenDoc.width * size) / 2;
-    const cy = tokenDoc.y + (tokenDoc.height * size) / 2;
+    // The document can still hold the old position while a move animates, so read the new one from the changes.
+    const cx = (changes.x ?? tokenDoc.x) + ((changes.width ?? tokenDoc.width) * size) / 2;
+    const cy = (changes.y ?? tokenDoc.y) + ((changes.height ?? tokenDoc.height) * size) / 2;
     for (const region of scene.regions.filter(r => r.getFlag("necromancer-thrall-helper", "tendrilTetherId") === tetherId)) {
         const shapes = region.shapes.map(sh => ({ ...sh.toObject(), x: cx, y: cy }));
         await updateIfExists(region, { shapes });

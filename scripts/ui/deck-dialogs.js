@@ -58,9 +58,11 @@ export function openDefaultLookDialog(actor) {
         map.portrait = map.img.replace(/Img$/, "Portrait");
         map.ringScale = map.scale.replace(/Scale$/, "RingScale");
         map.ringSubject = map.img.replace(/Img$/, "RingSubject");
+        map.name = map.img.replace(/Img$/, "Name");
     }
 
     const getCfg = (type) => ({
+        name: actor.getFlag("necromancer-thrall-helper", configKeys[type].name) || "",
         img: actor.getFlag("necromancer-thrall-helper", configKeys[type].img) || "",
         portrait: actor.getFlag("necromancer-thrall-helper", configKeys[type].portrait) || "",
         ringSubject: actor.getFlag("necromancer-thrall-helper", configKeys[type].ringSubject) || "",
@@ -103,6 +105,13 @@ export function openDefaultLookDialog(actor) {
                 <input type="number" min="0.05" max="1" step="0.05" value="${zoneCfg.alpha}" id="tendril-zone-alpha-val" class="scale-num" data-slider="tendril-zone-alpha" title="Type an exact value">
             </div>
         </div>
+        <div class="form-group tz-tile">
+            <label>Art Scale</label>
+            <div class="scale-wrap">
+                <input type="range" class="scale-slider" id="tendril-zone-scale" data-val-target="tendril-zone-scale-val" min="0.25" max="5" step="0.05" value="${zoneCfg.scale}">
+                <input type="number" min="0.25" max="5" step="0.05" value="${zoneCfg.scale}" id="tendril-zone-scale-val" class="scale-num" data-slider="tendril-zone-scale" title="Type an exact value">
+            </div>
+        </div>
         <small id="tendril-zone-hint"></small>
     `;
 
@@ -115,6 +124,10 @@ export function openDefaultLookDialog(actor) {
 
         groupsHtml += `
             <div class="summon-cfg-group" data-target="${key}" style="display: ${key === "thrall" ? "block" : "none"};">
+                <div class="form-group">
+                    <label title="Shown on the token and in chat. The sheet keeps the original name.">Display Name</label>
+                    <input type="text" id="${key}-display-name" value="${foundry.utils.escapeHTML(c.name)}" placeholder="${foundry.utils.escapeHTML(map.label)}" title="Shown on the token and in chat. The sheet keeps the original name.">
+                </div>
                 <div class="form-group">
                     <label>Token Art</label>
                     <input type="text" id="${key}-img-path" value="${c.img}" placeholder="path/art.webp, .webm, or wildcard: path/thrall-*.webm">
@@ -244,6 +257,7 @@ export function openDefaultLookDialog(actor) {
                 const mode = dialogHtml.find("#tendril-zone-mode").val();
                 dialogHtml.find(".tz-dramatis").toggle(mode === "dramatis");
                 dialogHtml.find(".tz-custom").toggle(mode === "custom");
+                dialogHtml.find(".tz-tile").toggle(mode !== "outline");
                 dialogHtml.find("#tendril-zone-hint").text(zoneHints[mode]);
             };
             dialogHtml.find("#tendril-zone-mode").on("change", syncZoneMode);
@@ -280,6 +294,7 @@ export function openDefaultLookDialog(actor) {
                 callback: async (dialogHtml) => {
                     const updates = {};
                     for (const [key, map] of Object.entries(configKeys)) {
+                        updates[`flags.necromancer-thrall-helper.${map.name}`] = dialogHtml.find(`#${key}-display-name`).val().trim();
                         updates[`flags.necromancer-thrall-helper.${map.img}`] = dialogHtml.find(`#${key}-img-path`).val();
                         const ringBox = dialogHtml.find(`#${key}-ring-enabled`);
                         updates[`flags.necromancer-thrall-helper.${map.ring}`] =
@@ -296,10 +311,12 @@ export function openDefaultLookDialog(actor) {
                         }
                     }
                     const zoneAlpha = parseFloat(dialogHtml.find("#tendril-zone-alpha").val());
+                    const zoneScale = parseFloat(dialogHtml.find("#tendril-zone-scale").val());
                     updates["flags.necromancer-thrall-helper.tendrilZone"] = {
                         mode: dialogHtml.find("#tendril-zone-mode").val(),
                         customPath: dialogHtml.find("#tendril-zone-path").val().trim(),
-                        alpha: Number.isFinite(zoneAlpha) ? Math.min(1, Math.max(0.05, zoneAlpha)) : 0.3
+                        alpha: Number.isFinite(zoneAlpha) ? Math.min(1, Math.max(0.05, zoneAlpha)) : 0.3,
+                        scale: Number.isFinite(zoneScale) ? Math.min(5, Math.max(0.25, zoneScale)) : 1
                     };
                     updates["flags.necromancer-thrall-helper.useBundledDefault"] = dialogHtml.find("#use-bundled-default").is(":checked");
                     await actor.update(updates);

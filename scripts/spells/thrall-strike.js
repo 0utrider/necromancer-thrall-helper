@@ -30,13 +30,15 @@ function strikeItems(thrallActor) {
     return thrallActor.items.filter(i => i.type === "melee" && (i.system?.slug === "thrall-strike" || i.name.includes("Thrall Strike")));
 }
 
-/** Exactly one Thrall Strike item, with the right type, dice and bonus. Returns it. */
-export async function ensureThrallStrike(tokenDoc, { damageType, baseDice, attackMod }) {
-    const thrall = tokenDoc.actor;
-    const [keep, ...extras] = strikeItems(thrall);
-    if (extras.length) await thrall.deleteEmbeddedDocuments("Item", extras.map(i => i.id));
+/** Bloody Tendrils get a 10-foot reach Strike unless the GM turned that off in the settings. */
+function strikeReachTraits(isTendril) {
+    return isTendril && game.settings.get("necromancer-thrall-helper", "tendrilReach") ? ["reach-10"] : [];
+}
 
-    const data = {
+/** Item data for a Thrall Strike. Dice and bonus come from the necromancer unless given. */
+export function buildThrallStrikeData(actor, { damageType = "bludgeoning", isTendril = false, baseDice, attackMod } = {}) {
+    if (baseDice === undefined || attackMod === undefined) ({ baseDice, attackMod } = thrallStrikeStats(actor));
+    return {
         name: "Thrall Strike",
         type: "melee",
         img: "icons/skills/melee/unarmed-punch-fist.webp",
@@ -45,16 +47,29 @@ export async function ensureThrallStrike(tokenDoc, { damageType, baseDice, attac
             weaponType: { value: "melee" },
             bonus: { value: attackMod },
             damageRolls: { base: { damage: `${baseDice}d6`, damageType } },
-            traits: { value: ["magical", "unarmed"] }
+            traits: { value: ["magical", "unarmed", ...strikeReachTraits(isTendril)] }
         }
     };
+}
+
+/** Exactly one Thrall Strike item, with the right type, dice and bonus. Returns it. */
+export async function ensureThrallStrike(tokenDoc, { damageType, baseDice, attackMod }) {
+    const thrall = tokenDoc.actor;
+    const [keep, ...extras] = strikeItems(thrall);
+    if (extras.length) await thrall.deleteEmbeddedDocuments("Item", extras.map(i => i.id));
+
+    const isTendril = !!tokenDoc.getFlag("necromancer-thrall-helper", "tendrilTetherId");
+    const data = buildThrallStrikeData(null, { damageType, isTendril, baseDice, attackMod });
     if (!keep) return (await thrall.createEmbeddedDocuments("Item", [data]))[0];
 
     const key = Object.keys(keep.system.damageRolls ?? {})[0] ?? "base";
+    // Keep any other traits; only the reach trait follows the setting.
+    const traits = [...(keep.system.traits?.value ?? []).filter(t => !t.startsWith("reach")), ...strikeReachTraits(isTendril)];
     await keep.update({
         img: data.img,
         "system.slug": "thrall-strike",
         "system.bonus.value": attackMod,
+        "system.traits.value": traits,
         [`system.damageRolls.${key}.damage`]: `${baseDice}d6`,
         [`system.damageRolls.${key}.damageType`]: damageType
     });
@@ -77,6 +92,19 @@ export async function dedupeSceneThrallStrikes(scene = canvas.scene) {
         if (!token.getFlag("necromancer-thrall-helper", "masterId") || !token.actor) continue;
         const [, ...extras] = strikeItems(token.actor);
         if (extras.length) await token.actor.deleteEmbeddedDocuments("Item", extras.map(i => i.id)).catch(err => console.warn("Necromancer Thrall Helper | Strike dedupe failed:", err));
+    }
+}
+
+/** Active GM, when the tendril reach setting changes: bring the scene's tendril Strikes in line with it. */
+export async function syncTendrilReach(scene = canvas.scene) {
+    foundry.applications.instances.get("thrall-command-deck")?.render();
+    if (!game.user.isGM || game.users.activeGM?.isSelf === false || !scene) return;
+    for (const token of scene.tokens) {
+        if (!token.getFlag("necromancer-thrall-helper", "tendrilTetherId") || !token.actor) continue;
+        for (const item of strikeItems(token.actor)) {
+            const traits = [...(item.system.traits?.value ?? []).filter(t => !t.startsWith("reach")), ...strikeReachTraits(true)];
+            await item.update({ "system.traits.value": traits }).catch(err => console.warn("Necromancer Thrall Helper | Tendril reach update failed:", err));
+        }
     }
 }
 

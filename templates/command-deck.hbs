@@ -228,10 +228,14 @@
 
                     <!-- Action Stack -->
                     <div class="thrall-actions-stack">
+                        {{#if this.isTendril}}
+                        <p class="tendril-note" data-tooltip="Bloody Tendrils are stationary thralls: they can be commanded to Strike ({{this.tendrilReachFt}} ft reach) but can't move or Charge. An enemy that ends its turn within 10 feet takes the tendril's lash (basic Reflex save)." style="margin: 0; padding: 4px 8px; border: 1px solid #555; border-radius: 4px; background: rgba(0,0,0,0.5); color: #ccc; font-size: 0.85em; text-align: center; cursor: help;"><i class="fas fa-anchor"></i> Stationary: no Charge</p>
+                        {{/if}}
                         <select class="action-dropdown" name="action">
                             <optgroup label="Basic Commands">
                                 <option value="strike">Strike</option>
-                                {{#if this.isConglomerate}}
+                                {{#if this.isTendril}}
+                                {{else if this.isConglomerate}}
                                     <option value="conglomerate-charge">Conglomerate Charge</option>
                                 {{else}}
                                     <option value="charge">Charge</option>
