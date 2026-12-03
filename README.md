@@ -35,9 +35,9 @@
 * Zone Appearance (Default Thrall Look, Bloody Tendril): Outline (default, a calm red outline), Outrider: Dramatis (a random tile per tendril from the 0utrider/dramatis repo, picked by your Grim Fascination: Blood, Bone, Flesh or Spirit; otherwise the neutral template set), or Custom file(s) (a path or a local wildcard). Opacity defaults to 0.30. If a tile can't load, the outline is used instead.
 * Thralls and tendrils spawn with the party alliance so players can see their auras and PF2e treats them as allies.
 
-| Outline (default) | Outrider: Dramatis (Grim Fascination: Blood) |
+| Outline (default) | Outrider: Dramatis (Grim Fascination: Bone) |
 | --- | --- |
-| ![Bloody Tendrils with the default outline zone](content/tendrils-outline.webp) | ![Bloody Tendrils with Dramatis tiles](content/tendrils-dramatis.webp) |
+| ![Bloody Tendril with the default outline zone](content/tendrils-outline.webp) | ![Bloody Tendril with Bone Dramatis tiles](content/tendrils-dramatis.webp) |
 
 ![Default Thrall Look for the Bloody Tendril, with the Zone Appearance options](content/default-look-tendril.webp)
 
