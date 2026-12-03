@@ -2186,8 +2186,9 @@ Hooks.on("updateToken", async (tokenDoc, changes) => {
     const scene = tokenDoc.parent;
     if (!tetherId || !scene) return;
     const size = scene.grid.size;
-    const cx = tokenDoc.x + (tokenDoc.width * size) / 2;
-    const cy = tokenDoc.y + (tokenDoc.height * size) / 2;
+    // The document can still hold the old position while a move animates, so read the new one from the changes.
+    const cx = (changes.x ?? tokenDoc.x) + ((changes.width ?? tokenDoc.width) * size) / 2;
+    const cy = (changes.y ?? tokenDoc.y) + ((changes.height ?? tokenDoc.height) * size) / 2;
     for (const region of scene.regions.filter(r => r.getFlag("necromancer-thrall-helper", "tendrilTetherId") === tetherId)) {
         const shapes = region.shapes.map(sh => ({ ...sh.toObject(), x: cx, y: cy }));
         await updateIfExists(region, { shapes });
