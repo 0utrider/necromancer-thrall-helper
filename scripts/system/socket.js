@@ -1,4 +1,4 @@
-import { applyArtFallback, applyPartyAlliance, resolvePendingWildcard, unlockTokenScale } from "./thrall-manager.js";
+import { applyArtFallback, applyPartyAlliance, importBaseThrall, resolvePendingWildcard, unlockTokenScale } from "./thrall-manager.js";
 import { finalizePendingZone } from "./tendril-zone.js";
 import { notify, notifyForce } from "./notify.js";
 
@@ -452,6 +452,7 @@ export const setupSocket = () => {
             socketlibSocket.register("deleteTokenAsGM", deleteTokenAsGM);
             socketlibSocket.register("deleteTokensAsGM", deleteTokensAsGM);
             socketlibSocket.register("createHazardAsGM", createHazardAsGM);
+            socketlibSocket.register("importBaseThrallAsGM", async () => (await importBaseThrall())?.id ?? null);
         }
     }
     return !!socketlibSocket;
@@ -538,5 +539,20 @@ export async function executeHazard(regionData, drawingData, sceneId = canvas.sc
             return;
         }
         return await socketlibSocket.executeAsGM("createHazardAsGM", regionData, drawingData, sceneId);
+    }
+}
+
+/** A player's client asks the GM to import the base Thrall; resolves with its actor id, or null. */
+export async function executeImportBaseThrall() {
+    if (!socketlibSocket) {
+        notifyForce("error", "Socketlib connection not established.");
+        return null;
+    }
+    try {
+        return await socketlibSocket.executeAsGM("importBaseThrallAsGM");
+    } catch (err) {
+        console.error(err);
+        notifyForce("warn", "A GM must be connected to set up the base Thrall.");
+        return null;
     }
 }

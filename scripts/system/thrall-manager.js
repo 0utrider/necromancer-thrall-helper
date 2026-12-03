@@ -1,5 +1,6 @@
 import { notify, notifyForce } from "./notify.js";
 import { getNecroEffect } from "./effect-catalog.js";
+import { executeImportBaseThrall } from "./socket.js";
 
 export function setupHooks() {
     console.log("Necromancer Thrall Helper | Thrall management hooks standing by.");
@@ -537,40 +538,63 @@ export function batchExcludeIds(presets, selections, index, produced = new Set()
     return ids;
 }
 
+const findBaseThrall = () => game.actors.find(a => a.name === "Thrall" && a.getFlag("necromancer-thrall-helper", "isBaseThrall"));
+
+/**
+ * The world copy of the compendium Thrall, imported if there is none. This creates or updates a
+ * world actor, which players can't do, so it runs on the GM side (players ask over the socket).
+ */
+export async function importBaseThrall() {
+    let protoActor = findBaseThrall();
+    if (protoActor) return protoActor;
+
+    const pack = game.packs.get("necromancer-thrall-helper.necro-thralls");
+    if (!pack) {
+        notifyForce("error", "Could not find the Necromancer Thralls compendium pack.");
+        return null;
+    }
+
+    const index = await pack.getIndex();
+    const thrallEntry = index.find(a => a.name === "Thrall");
+    if (!thrallEntry) {
+        notify("error", "Could not find the 'Thrall' actor in the compendium.");
+        return null;
+    }
+
+    // A copy imported some other way (by hand, or under the compendium id) gets the flag instead of
+    // a second import over it.
+    const sourceUuid = `Compendium.${pack.collection}.Actor.${thrallEntry._id}`;
+    const existing = game.actors.get(thrallEntry._id) ?? game.actors.find(a => a._stats?.compendiumSource === sourceUuid);
+    if (existing) {
+        await existing.setFlag("necromancer-thrall-helper", "isBaseThrall", true);
+        return existing;
+    }
+
+    let folder = game.folders.find(f => f.name === "Necromancer Thralls" && f.type === "Actor");
+    if (!folder) {
+        folder = await Folder.create({
+            name: "Necromancer Thralls",
+            type: "Actor",
+            color: "#4b5563"
+        });
+    }
+
+    protoActor = await game.actors.importFromCompendium(pack, thrallEntry._id, {
+        "flags.necromancer-thrall-helper.isBaseThrall": true,
+        folder: folder.id
+    });
+    await repairActorArt(protoActor);
+    console.log("Necromancer Thrall Helper | Base Thrall safely imported into its own folder.");
+    return protoActor;
+}
+
 export async function prepareThrallPayload(necroActor, presetId = "default", { excludeIds = new Set() } = {}) {
 
-    let protoActor = game.actors.find(a => a.name === "Thrall" && a.getFlag("necromancer-thrall-helper", "isBaseThrall"));
+    let protoActor = findBaseThrall();
 
     if (!protoActor) {
-        const pack = game.packs.get("necromancer-thrall-helper.necro-thralls");
-        if (!pack) {
-            notifyForce("error", "Could not find the Necromancer Thralls compendium pack.");
-            return null;
-        }
-
-        const index = await pack.getIndex();
-        const thrallEntry = index.find(a => a.name === "Thrall");
-        if (!thrallEntry) {
-            notify("error", "Could not find the 'Thrall' actor in the compendium.");
-            return null;
-        }
-
-    
-        let folder = game.folders.find(f => f.name === "Necromancer Thralls" && f.type === "Actor");
-        if (!folder) {
-            folder = await Folder.create({
-                name: "Necromancer Thralls",
-                type: "Actor",
-                color: "#4b5563" 
-            });
-        }
-
-        protoActor = await game.actors.importFromCompendium(pack, thrallEntry._id, {
-            "flags.necromancer-thrall-helper.isBaseThrall": true,
-            folder: folder.id
-        });
-        await repairActorArt(protoActor);
-        console.log("Necromancer Thrall Helper | Base Thrall safely imported into its own folder.");
+        protoActor = game.user.isGM ? await importBaseThrall() : game.actors.get(await executeImportBaseThrall());
+        if (!protoActor) return null;
     }
 
     const necroLevel = necroActor.level || 1;
