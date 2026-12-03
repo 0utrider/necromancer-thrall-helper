@@ -578,6 +578,14 @@ Hooks.on("hoverToken", (token, hovered) => {
     });
 });
 
+// Core names an unlinked token's actor after the token. A reskinned summon (display name) keeps the
+// base actor's name on its sheet, so undo that here; this hook runs after the core _preCreate.
+Hooks.on("preCreateToken", (tokenDoc) => {
+    const baseName = tokenDoc.getFlag("necromancer-thrall-helper", "baseName");
+    if (!baseName || tokenDoc.actorLink) return;
+    tokenDoc.updateSource({ delta: { name: baseName } });
+});
+
 Hooks.on("preDeleteToken", (tokenDoc, _options, userId) => {
     if (game.user.id !== userId) return;
     const isPerfected = tokenDoc.getFlag("necromancer-thrall-helper", "isPerfectedThrall") || (tokenDoc.getFlag("necromancer-thrall-helper", "baseName") ?? tokenDoc.name).includes("Perfected");

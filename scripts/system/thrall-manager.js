@@ -274,11 +274,11 @@ export function getGrantedSlugs(actor, featureSlug) {
 
 /**
  * Summons spawn with PF2e's size autoscale off, so the Scale (Ratio) field in Token Config is
- * unlocked and the scale set in the Default Look / Portfolio is what the token shows. A payload
- * that sets `flags.pf2e.autoscale` itself keeps its value. Runs on the GM side of every spawn.
+ * unlocked and the scale set in the Default Look / Portfolio is what the token shows. Compendium
+ * actors carry `autoscale: true` on their prototype token, which lands in the payload, so it is
+ * always overwritten. Runs on the GM side of every spawn.
  */
 export function unlockTokenScale(payload) {
-    if (payload.flags?.pf2e?.autoscale !== undefined) return payload;
     foundry.utils.setProperty(payload, "flags.pf2e.autoscale", false);
     return payload;
 }
@@ -298,6 +298,8 @@ export function applyDisplayName(payload, displayName) {
     if (!baseActor) return payload;
     const baseNotes = baseActor.system?.details?.publicNotes ?? "";
     const line = `<p><em>${foundry.utils.escapeHTML(baseName)}</em>, shown as <strong>${foundry.utils.escapeHTML(name)}</strong>.</p>`;
+    // Token data from toObject() can carry `delta: null`, which setProperty cannot walk through.
+    payload.delta ??= {};
     foundry.utils.setProperty(payload, "delta.system.details.publicNotes", line + baseNotes);
     return payload;
 }
