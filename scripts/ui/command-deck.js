@@ -153,6 +153,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
                 within60ft: !hasMasterDist || distToMaster <= 60,
                 distClass: !hasMasterDist ? "" : (distToMaster > 60 ? "out-far" : (distToMaster > 30 ? "out-mid" : "in-range")),
                 kindName,
+                isTendril: !!t.flags?.["necromancer-thrall-helper"]?.tendrilTetherId,
                 isConglomerate: kindName.toLowerCase().includes("conglomerate"),
                 isLivingGraveyard: kindName.includes("Living Graveyard")
             };
