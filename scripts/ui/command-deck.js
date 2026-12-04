@@ -470,7 +470,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
                 c.hasConglomerateOfLimbs && spellBtn("Conglom.", "conjure-conglom-btn", "fa-hand-paper", { spell: "Conglomerate of Limbs", tip: "Conglomerate of Limbs", focus: true })
             ] },
             { title: "Zones & hazards", color: "#fb7185", buttons: [
-                c.hasBloodyTendrils && spellBtn(`Bloody Tendrils (${c.tendrilCount})`, "conjure-tendrils-btn", "fa-biohazard", { spell: "Bloody Tendrils", focus: true }),
+                c.hasBloodyTendrils && spellBtn("Bloody Tendrils", "conjure-tendrils-btn", "fa-biohazard", { spell: "Bloody Tendrils", focus: true }),
                 c.hasDreadMosquitoStorm && (c.activeStormCount
                     ? spellBtn("Dismiss Mosquito Swarm", "dismiss-storm-btn", "fa-times-circle")
                     : spellBtn("Dread Mosquito Swarm", "dms-btn", "fa-bug", { spell: ["Dread Mosquito Swarm", "Dread Mosquito Storm"], focus: true })),
