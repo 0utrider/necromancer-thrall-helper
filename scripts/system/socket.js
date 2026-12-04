@@ -435,6 +435,13 @@ async function createHazardAsGM(regionData, drawingData, sceneId) {
     if (!scene) return;
     
     const [region] = await scene.createEmbeddedDocuments("Region", [regionData]);
+    // Hazards are created unarmed and arm after a short delay. Arm them here, on the GM, since the
+    // caster may be a player who cannot update a Region the GM created.
+    if (region && regionData.flags?.["necromancer-thrall-helper"]?.isArmed === false) {
+        setTimeout(() => {
+            if (region.parent?.regions.has(region.id)) region.setFlag("necromancer-thrall-helper", "isArmed", true).catch(() => {});
+        }, 2000);
+    }
     let drawing = null;
     
     if (drawingData) {

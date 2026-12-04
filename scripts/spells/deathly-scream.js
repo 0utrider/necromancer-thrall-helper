@@ -76,7 +76,9 @@ export async function executeDeathlyScream({ actor, tokenDoc }) {
                         x: tokenCenter.x,
                         y: tokenCenter.y,
                         distance: totalEmanationFeet,
-                        fillColor: "#00ffff"
+                        fillColor: "#00ffff",
+                        // The GM also removes it on time, in case this client closes first (necro-hooks.js).
+                        flags: { "necromancer-thrall-helper": { expireAfterMs: 20000 } }
                     }]);
 
                     setTimeout(() => {

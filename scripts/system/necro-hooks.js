@@ -607,6 +607,38 @@ Hooks.on("preDeleteToken", (tokenDoc, options, userId) => {
     }
 });
 
+/**
+ * Short-lived zones (Deathly Scream's template, a Region in v14) carry `expireAfterMs`. The caster's
+ * client removes them on a timer, but the GM does too, so one doesn't stay on the map when the caster
+ * disconnects first. Overdue ones are swept when a scene loads.
+ *
+ * Regions have no creation time in v14, so the GM stamps `expiresAt` the first time it sees one. It
+ * waits a little past that, so the caster's own timer goes first and the two deletes don't collide
+ * (Foundry logs a "does not exist" error for the second one).
+ */
+const EXPIRE_GRACE_MS = 2000;
+function expireZoneLater(region) {
+    const ms = Number(region.getFlag("necromancer-thrall-helper", "expireAfterMs"));
+    if (!(ms > 0) || !region.parent) return;
+    let due = Number(region.getFlag("necromancer-thrall-helper", "expiresAt"));
+    if (!Number.isFinite(due)) {
+        due = Date.now() + ms;
+        region.setFlag("necromancer-thrall-helper", "expiresAt", due).catch(() => {});
+    }
+    setTimeout(() => {
+        const scene = region.parent;
+        if (scene?.regions.has(region.id)) scene.deleteEmbeddedDocuments("Region", [region.id]).catch(() => {});
+    }, Math.max(0, due + EXPIRE_GRACE_MS - Date.now()));
+}
+const isLeadGM = () => game.users.activeGM?.isSelf ?? game.user.isGM;
+Hooks.on("createRegion", (region) => {
+    if (isLeadGM()) expireZoneLater(region);
+});
+Hooks.on("canvasReady", (canvasObj) => {
+    if (!isLeadGM()) return;
+    for (const region of canvasObj?.scene?.regions ?? []) expireZoneLater(region);
+});
+
 Hooks.on("deleteItem", async (itemDoc, _options, userId) => {
     if (game.user.id !== userId || itemDoc.type !== "effect" || !itemDoc.getFlag("necromancer-thrall-helper", "isHazardTracker")) return;
 
