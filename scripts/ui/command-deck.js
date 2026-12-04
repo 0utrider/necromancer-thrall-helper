@@ -190,8 +190,11 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         const activeThralls = thrallDocs.map(t => {
             const tokenObj = t.object;
             // A reskinned summon keeps its base creature name in a flag; kind checks use that. Plain
-            // thralls get a random name ("Soggy Thrall") with no flag, so fall back to the base actor's name.
-            const kindName = t.flags?.["necromancer-thrall-helper"]?.baseName ?? game.actors.get(t.actorId)?.name ?? t.name;
+            // thralls get a random adjective ("Soggy Thrall") and no flag, so they count as the base actor.
+            // Other summons spawned from that actor ("Shed Corpse") keep their own name as their kind.
+            const baseActorName = game.actors.get(t.actorId)?.name;
+            const kindName = t.flags?.["necromancer-thrall-helper"]?.baseName
+                ?? (baseActorName && t.name.endsWith(` ${baseActorName}`) ? baseActorName : t.name);
             let nearbyEnemies = 0;
             let nearbyFriendlies = 0;
 
