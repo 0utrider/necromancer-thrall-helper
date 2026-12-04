@@ -1,7 +1,7 @@
 import { artKind, BUNDLED_THRALL } from "../system/thrall-manager.js";
 import { notify } from "../system/notify.js";
 import { getZoneConfig, describeDramatisStyle } from "../system/tendril-zone.js";
-import { loadDramatisIndex, dramatisMode, dramatisWorldDefault, dramatisTheme, peekDramatisArt } from "../system/dramatis-art.js";
+import { loadDramatisIndex, dramatisMode, dramatisWorldDefault, dramatisTheme, peekDramatisArt, dramatisZoneAlpha } from "../system/dramatis-art.js";
 import { ownerColor, syncAllParticleColors, EFFECT_COLOR_KEYS } from "../system/effect-colors.js";
 import { DISMISS_ALL_CATEGORIES, getDismissAllFilter } from "../spells/spell-helpers.js";
 import { NecroDialog } from "./necro-dialog.js";
@@ -95,6 +95,13 @@ export async function openDefaultLookDialog(actor) {
             <select id="dramatis-art-mode" title="${dramatisTip}">${Object.entries(dramatisModes).map(([v, l]) => `<option value="${v}" ${v === dramatisSaved ? "selected" : ""}>${l}</option>`).join("")}</select>
         </div>
         <small id="dramatis-art-hint"></small>
+        <div class="form-group dramatis-zone-alpha" title="How solid the Dramatis art under your spell zones is. Lower keeps tokens and the map readable. Changing it updates zones already on the scene.">
+            <label>Zone art opacity</label>
+            <div class="scale-wrap">
+                <input type="range" class="scale-slider" id="dramatis-zone-alpha" data-val-target="dramatis-zone-alpha-val" min="0.1" max="1" step="0.05" value="${dramatisZoneAlpha(actor)}">
+                <input type="number" min="0.1" max="1" step="0.05" value="${dramatisZoneAlpha(actor)}" id="dramatis-zone-alpha-val" class="scale-num" data-slider="dramatis-zone-alpha" title="Type an exact value">
+            </div>
+        </div>
         <hr>
     `;
 
@@ -277,6 +284,7 @@ export async function openDefaultLookDialog(actor) {
                     : theme
                         ? `On: summons with no Token Art or Ring Subject below use the ${themeName} set (your Grim Fascination), at their recommended size with the ring painted in. Spell zones get matching art.`
                         : "On, but no Grim Fascination was found: only the theme-locked summons (Skeletal Lancer, Living Graveyard, Conglomerate of Limbs, Recurring Nightmare) and the spell zones get Dramatis art.");
+                dialogHtml.find(".dramatis-zone-alpha").toggle(on);
                 for (const key of Object.keys(configKeys)) {
                     const art = on ? peekDramatisArt(actor, key) : null;
                     const custom = !!(dialogHtml.find(`#${key}-img-path`).val().trim() || dialogHtml.find(`#${key}-subject-path`).val().trim());
@@ -362,6 +370,10 @@ export async function openDefaultLookDialog(actor) {
                         updates["flags.necromancer-thrall-helper.dramatisArt"] = dramatisChoice;
                     } else {
                         updates["flags.necromancer-thrall-helper.-=dramatisArt"] = null;
+                    }
+                    const dramatisAlpha = parseFloat(dialogHtml.find("#dramatis-zone-alpha").val());
+                    if (Number.isFinite(dramatisAlpha) && dramatisAlpha !== dramatisZoneAlpha(actor)) {
+                        updates["flags.necromancer-thrall-helper.dramatisZoneAlpha"] = Math.min(1, Math.max(0.1, dramatisAlpha));
                     }
                     // Keep following the Dramatis default unless the zone style was actually changed.
                     const zoneMode = dialogHtml.find("#tendril-zone-mode").val();

@@ -18,7 +18,7 @@ const MODULE = "necromancer-thrall-helper";
 const SNAPSHOT_PATH = `modules/${MODULE}/data/dramatis-extras.json`;
 const LIVE_MANIFEST = "https://0utrider.github.io/dramatis/manifest.json";
 const THEMES = ["bone", "blood", "flesh", "spirit"];
-const ZONE_TILE_ALPHA = 0.9;
+export const ZONE_TILE_ALPHA = 0.9;
 
 /** Default Look kind (flag prefix) -> Dramatis token subject. Theme-locked spells fix their own theme. */
 const TOKEN_SUBJECTS = {
@@ -127,6 +127,12 @@ export function dramatisMode(actor) {
     return v === "on" || v === "off" ? v : "default";
 }
 
+/** Opacity of this necromancer's Dramatis zone tiles (flag `dramatisZoneAlpha`), 0.1 to 1. */
+export function dramatisZoneAlpha(actor) {
+    const v = Number(actor?.getFlag(MODULE, "dramatisZoneAlpha"));
+    return Number.isFinite(v) ? Math.min(1, Math.max(0.1, v)) : ZONE_TILE_ALPHA;
+}
+
 export function dramatisActive(actor) {
     if (!actor) return false;
     const mode = dramatisMode(actor);
@@ -201,7 +207,7 @@ export async function applyDramatisLook(payload, actor, kind) {
 /* -------------------------------------------- */
 
 /**
- * The value for a zone region's `flags.necromancer-thrall-helper.dramatisZone`: { src, scale },
+ * The value for a zone region's `flags.necromancer-thrall-helper.dramatisZone`: { src, scale, alpha, actor },
  * or null when Dramatis art is off or won't load. Put it on the Region (or the template, which
  * Foundry v14 stores as a Region): the GM then keeps a Tile on it (see setupDramatisZoneTiles).
  */
@@ -214,7 +220,7 @@ export async function dramatisZoneFlag(actor, zone) {
         warnOnce("zone", "Couldn't load the Outrider: Dramatis zone art (offline?). Using the usual zone look instead.");
         return null;
     }
-    return { src: art.src, scale: art.scale };
+    return { src: art.src, scale: art.scale, alpha: dramatisZoneAlpha(actor), actor: actor.uuid };
 }
 
 /**
@@ -256,7 +262,7 @@ async function createZoneTile(region) {
     await scene.createEmbeddedDocuments("Tile", [{
         ...geometry,
         texture: { src: art.src },
-        alpha: ZONE_TILE_ALPHA,
+        alpha: Number.isFinite(art.alpha) ? art.alpha : ZONE_TILE_ALPHA,
         elevation: Number.isFinite(bottom) && bottom > -100 ? bottom : 0,
         levels: [...(region.levels ?? [])],
         locked: true,
@@ -288,6 +294,18 @@ export function setupDramatisZoneTiles() {
         if (!isLeadGM() || !region.parent) return;
         const ids = zoneTilesOf(region.parent, region.id).map(t => t.id);
         if (ids.length) region.parent.deleteEmbeddedDocuments("Tile", ids).catch(() => {});
+    });
+
+    // The necromancer changed their zone art opacity: apply it to their zones already placed.
+    Hooks.on("updateActor", async (actor, changes) => {
+        if (!isLeadGM() || foundry.utils.getProperty(changes, `flags.${MODULE}.dramatisZoneAlpha`) === undefined) return;
+        const alpha = dramatisZoneAlpha(actor);
+        for (const scene of game.scenes) {
+            const regionIds = new Set(scene.regions.filter(r => r.getFlag(MODULE, "dramatisZone")?.actor === actor.uuid).map(r => r.id));
+            const updates = scene.tiles.filter(t => regionIds.has(t.getFlag(MODULE, "zoneRegionId")) && t.alpha !== alpha)
+                .map(t => ({ _id: t.id, alpha }));
+            if (updates.length) await scene.updateEmbeddedDocuments("Tile", updates).catch(() => {});
+        }
     });
 
     // A zone deleted while no GM was connected leaves its tile behind: sweep on scene load.
