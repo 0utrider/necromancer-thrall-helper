@@ -36,7 +36,7 @@ export function bindDreadMosquitoButtons(deck, html) {
             await dmsSpell.update({ "system.damage": { "0": { formula: "1", type: "void" } } });
             await dmsSpell.setFlag("aoe-easy-resolve", "rules", [
                 { context: "tokenEnter", outcome: "always", promptSave: true, alliance: "all" },
-                { context: "tokenTurnStart", outcome: "always", promptSave: true, alliance: "all" }
+                { context: "turnStart", outcome: "always", promptSave: true, alliance: "all" }
             ]);
             await dmsSpell.setFlag("aoe-easy-resolve", "useCustomDamage", false);
             await dmsSpell.setFlag("aoe-easy-resolve", "useOverride", true);
@@ -148,7 +148,7 @@ export function bindDreadMosquitoButtons(deck, html) {
                             saveDC: exactDC,
                             persistentRules: [
                                 { context: "tokenEnter", outcome: "always", promptSave: true, alliance: "all" },
-                                { context: "tokenTurnStart", outcome: "always", promptSave: true, alliance: "all" }
+                                { context: "turnStart", outcome: "always", promptSave: true, alliance: "all" }
                             ]
                         }
                     }
