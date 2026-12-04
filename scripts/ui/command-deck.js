@@ -189,8 +189,9 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         const tendrilReachFt = game.settings.get("necromancer-thrall-helper", "tendrilReach") ? 10 : 5;
         const activeThralls = thrallDocs.map(t => {
             const tokenObj = t.object;
-            // A reskinned summon keeps its base creature name in a flag; kind checks use that.
-            const kindName = t.flags?.["necromancer-thrall-helper"]?.baseName ?? t.name;
+            // A reskinned summon keeps its base creature name in a flag; kind checks use that. Plain
+            // thralls get a random name ("Soggy Thrall") with no flag, so fall back to the base actor's name.
+            const kindName = t.flags?.["necromancer-thrall-helper"]?.baseName ?? game.actors.get(t.actorId)?.name ?? t.name;
             let nearbyEnemies = 0;
             let nearbyFriendlies = 0;
 
@@ -384,7 +385,8 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             }
             return null;
         };
-        const visible = DECK_ACTIONS.filter(a => (!a.has || context[a.has]) && (!a.show || !sel || a.show(sel)));
+        // With nothing selected, a kind-specific action shows if any summon on the field can use it.
+        const visible = DECK_ACTIONS.filter(a => (!a.has || context[a.has]) && (!a.show || (sel ? a.show(sel) : activeThralls.some(a.show))));
         const wanted = sel ? this.actionStates[sel.id] : null;
         const activeId = visible.some(a => a.id === wanted) ? wanted : "strike";
         context.panelActions = visible.map(a => {
@@ -468,11 +470,23 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         });
         // Place strips once every fold is done: folding moves the group tiles.
         for (const [g, strip] of strips) {
-            const n = strip.children.length, c = Math.min(n, cols), r = Math.ceil(n / c), pad = 7;
+            // The open strip covers the group tile, so a copy of it sits in the strip at the same spot as
+            // the pin toggle (+1 cell).
+            const n = strip.children.length + 1, c = Math.min(n, cols), r = Math.ceil(n / c), pad = 7;
             const w = c * tile + (c - 1) * gap + pad * 2, h = r * tile + (r - 1) * gap + pad * 2;
-            const left = Math.min(Math.max(0, g.offsetLeft - pad), Math.max(0, roster.clientWidth - w));
+            // The strip's padding may stick out past the roster edge, so its cells line up with the grid.
+            const left = Math.min(Math.max(-pad, g.offsetLeft - pad), Math.max(-pad, roster.clientWidth - w + pad));
             const top = g.offsetTop - pad;
             const tx = g.offsetLeft - left, ty = g.offsetTop - top;
+            const head = g.cloneNode(true);
+            head.removeAttribute("data-order");
+            head.removeAttribute("data-bound");
+            head.addEventListener("click", (e) => {
+                e.preventDefault();
+                this._togglePin(g.dataset.kind);
+            });
+            const k = Math.min(c - 1, Math.max(0, Math.round((tx - pad) / (tile + gap))));
+            strip.insertBefore(head, strip.children[k] ?? null);
             strip.style.gridTemplateColumns = `repeat(${c}, ${tile}px)`;
             Object.assign(strip.style, { width: `${w}px`, left: `${left}px`, top: `${top}px` });
             strip.style.setProperty("--strip-closed",
@@ -499,10 +513,15 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         group.addEventListener("mouseleave", () => this._closeStripSoon(kind));
         group.addEventListener("click", (e) => {
             e.preventDefault();
-            this._pinnedKind = this._pinnedKind === kind ? null : kind;
-            if (this._pinnedKind) this._openStrip(kind);
-            else this._closeStripSoon(kind, 0);
+            this._togglePin(kind);
         });
+    }
+
+    /** Click on a group tile: keep its strip open until clicked again. */
+    _togglePin(kind) {
+        this._pinnedKind = this._pinnedKind === kind ? null : kind;
+        if (this._pinnedKind) this._openStrip(kind);
+        else this._closeStripSoon(kind, 0);
     }
 
     _openStrip(kind, { instant = false } = {}) {
@@ -589,11 +608,13 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
 
         // Fold crowded kinds, then grow with the roster; past the viewport cap (CSS max-height) the window scrolls.
         this._layoutRoster(html);
-        this.setPosition({ height: "auto" });
         const roster = html.querySelector(".deck-roster");
+        // The width the layout used: if sizing the window adds a scrollbar, the observer sees the change.
+        const laidOutWidth = roster?.clientWidth;
+        this.setPosition({ height: "auto" });
         this._rosterObserver?.disconnect();
         if (roster) {
-            this._rosterWidth = roster.clientWidth;
+            this._rosterWidth = laidOutWidth;
             this._rosterObserver = new ResizeObserver(([entry]) => {
                 const w = Math.round(entry.contentRect.width);
                 if (w === Math.round(this._rosterWidth)) return;
