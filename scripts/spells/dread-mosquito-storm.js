@@ -168,14 +168,7 @@ export function bindDreadMosquitoButtons(deck, html) {
                     flags: { "necromancer-thrall-helper": { stormRegionId: regionId } }
                 };
 
-                const hazardResult = await executeHazard(regionData, drawingData);
-
-                setTimeout(async () => {
-                    if (canvas.scene && hazardResult?.regionId) {
-                        const regionDoc = canvas.scene.regions.get(hazardResult.regionId);
-                        if (regionDoc) await regionDoc.setFlag("necromancer-thrall-helper", "isArmed", true);
-                    }
-                }, 2000);
+                await executeHazard(regionData, drawingData);
 
                 deck.render({ force: false });
 

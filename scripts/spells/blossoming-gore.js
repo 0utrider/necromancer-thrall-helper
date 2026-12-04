@@ -153,14 +153,7 @@ export async function executeBlossomingGore({ deck, actor, tokenDoc }) {
                         flags: { "necromancer-thrall-helper": { goreRegionId: regionId } }
                     };
 
-                    const hazardResult = await executeHazard(regionData, drawingData);
-
-                    setTimeout(async () => {
-                        if (canvas.scene && hazardResult?.regionId) {
-                            const regionDoc = canvas.scene.regions.get(hazardResult.regionId);
-                            if (regionDoc) await regionDoc.setFlag("necromancer-thrall-helper", "isArmed", true);
-                        }
-                    }, 2000);
+                    await executeHazard(regionData, drawingData);
 
                     await actor.createEmbeddedDocuments("Item", [await getNecroEffect("blossomingGore", {
                         flags: { "necromancer-thrall-helper": { isHazardTracker: true, hazardId: regionId, sceneId: canvas.scene.id } }
