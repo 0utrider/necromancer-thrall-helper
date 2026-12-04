@@ -85,8 +85,11 @@ export async function executeBlossomingGore({ deck, actor, tokenDoc }) {
                     await bgSpell.setFlag("aoe-easy-resolve", "saveType", "fortitude");
                     await bgSpell.setFlag("aoe-easy-resolve", "rules", persistentRules);
 
+                    // Region scripts run in every connected client: only the active GM acts, or the
+                    // bleed lands once per client.
                     const behaviorSource = `
                         if (!event.region.getFlag("necromancer-thrall-helper", "isArmed")) return;
+                        if (!game.users.activeGM?.isSelf) return;
                         const targetActor = event.data.token?.actor;
                         if (!targetActor) return;
 
@@ -103,15 +106,7 @@ export async function executeBlossomingGore({ deck, actor, tokenDoc }) {
                                     persistent: { formula: '${bleedDmg}', damageType: 'bleed', dc: 15 }
                                 }
                             };
-                            if (game.user.isGM) {
-                                targetActor.createEmbeddedDocuments('Item', [bleedCondition]).catch(()=>{});
-                            } else {
-                                game.socket.emit("module.necromancer-thrall-helper", {
-                                    action: "addCondition",
-                                    actorUuid: targetActor.uuid,
-                                    itemData: bleedCondition
-                                });
-                            }
+                            targetActor.createEmbeddedDocuments('Item', [bleedCondition]).catch(()=>{});
                         }
 
                         if (event.name === "tokenTurnEnd") {
