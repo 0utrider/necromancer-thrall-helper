@@ -12,11 +12,23 @@ export function bindBlossomingGoreButtons(deck, html) {
     dismissGoreBtn.addEventListener("click", async (e) => {
         e.preventDefault();
         if (!canvas.scene) return;
-        const rIds = canvas.scene.regions.filter(r => r.getFlag("necromancer-thrall-helper", "goreRegionId")).map(r => r.id);
-        const dIds = canvas.scene.drawings.filter(d => d.getFlag("necromancer-thrall-helper", "goreRegionId")).map(d => d.id);
+        const goreId = doc => doc.getFlag("necromancer-thrall-helper", "goreRegionId");
+
+        // Deleting the "Hazard: Blossoming Gore" tracker purges its field (deleteItem hook), so purge
+        // here only fields without one, or the GM is asked to delete them twice.
+        const sceneGoreIds = new Set(canvas.scene.regions.map(goreId).filter(Boolean));
+        const actor = game.actors.get(deck.necroId) || game.user.character;
+        const trackers = actor?.items.filter(i => i.type === "effect"
+            && i.getFlag("necromancer-thrall-helper", "isHazardTracker")
+            && sceneGoreIds.has(i.getFlag("necromancer-thrall-helper", "hazardId"))) ?? [];
+        const tracked = new Set(trackers.map(i => i.getFlag("necromancer-thrall-helper", "hazardId")));
+
+        const rIds = canvas.scene.regions.filter(r => goreId(r) && !tracked.has(goreId(r))).map(r => r.id);
+        const dIds = canvas.scene.drawings.filter(d => goreId(d) && !tracked.has(goreId(d))).map(d => d.id);
         if (rIds.length || dIds.length) {
             globalThis.NecroThrallHelper.purgeGraphics(canvas.scene.id, { regionIds: rIds, drawingIds: dIds });
         }
+        if (trackers.length) await actor.deleteEmbeddedDocuments("Item", trackers.map(i => i.id));
         notify("info", "Blossoming Gore dismissed.");
         setTimeout(() => deck.render({ force: false }), 150);
     });
@@ -85,8 +97,11 @@ export async function executeBlossomingGore({ deck, actor, tokenDoc }) {
                     await bgSpell.setFlag("aoe-easy-resolve", "saveType", "fortitude");
                     await bgSpell.setFlag("aoe-easy-resolve", "rules", persistentRules);
 
+                    // Region scripts run in every connected client: only the active GM acts, or the
+                    // bleed lands once per client.
                     const behaviorSource = `
                         if (!event.region.getFlag("necromancer-thrall-helper", "isArmed")) return;
+                        if (!game.users.activeGM?.isSelf) return;
                         const targetActor = event.data.token?.actor;
                         if (!targetActor) return;
 
@@ -103,15 +118,7 @@ export async function executeBlossomingGore({ deck, actor, tokenDoc }) {
                                     persistent: { formula: '${bleedDmg}', damageType: 'bleed', dc: 15 }
                                 }
                             };
-                            if (game.user.isGM) {
-                                targetActor.createEmbeddedDocuments('Item', [bleedCondition]).catch(()=>{});
-                            } else {
-                                game.socket.emit("module.necromancer-thrall-helper", {
-                                    action: "addCondition",
-                                    actorUuid: targetActor.uuid,
-                                    itemData: bleedCondition
-                                });
-                            }
+                            targetActor.createEmbeddedDocuments('Item', [bleedCondition]).catch(()=>{});
                         }
 
                         if (event.name === "tokenTurnEnd") {
