@@ -246,7 +246,8 @@ function tileGeometry(region, art) {
     const c = regionCircle(region);
     if (!c || !(c.r > 0)) return null;
     const size = Math.round(c.r * 2 * (Number(art.scale) || 1));
-    return { x: Math.round(c.x - size / 2), y: Math.round(c.y - size / 2), width: size, height: size };
+    // A v14 tile's x and y place its texture anchor, which createZoneTile sets to the centre.
+    return { x: Math.round(c.x), y: Math.round(c.y), width: size, height: size };
 }
 
 const zoneTilesOf = (scene, regionId) => scene.tiles.filter(t => t.getFlag(MODULE, "zoneRegionId") === regionId);
@@ -261,7 +262,7 @@ async function createZoneTile(region) {
     const bottom = region.elevation?.bottom;
     await scene.createEmbeddedDocuments("Tile", [{
         ...geometry,
-        texture: { src: art.src },
+        texture: { src: art.src, anchorX: 0.5, anchorY: 0.5 },
         alpha: Number.isFinite(art.alpha) ? art.alpha : ZONE_TILE_ALPHA,
         elevation: Number.isFinite(bottom) && bottom > -100 ? bottom : 0,
         levels: [...(region.levels ?? [])],
