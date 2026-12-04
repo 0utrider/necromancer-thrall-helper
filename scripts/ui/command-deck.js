@@ -225,6 +225,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             return {
                 id: t.id,
                 name: t.name,
+                tileName: t.name.replace(/\bConglomerate\b/, "Conglom."),
                 img: imgPath,
                 nearbyEnemies,
                 nearbyFriendlies,
@@ -416,7 +417,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             const tooltip = [opts.tip ?? label, range ? `Range ${range}` : "", opts.focus ? "Costs 1 Focus Point" : ""].filter(Boolean).join(". ") + ".";
             let reason = "", badge = "";
             if (opts.used) { reason = opts.used; badge = "used"; }
-            else if (opts.focus && currentFP <= 0) { reason = `${label}: no Focus Points left.`; badge = "fp"; }
+            else if (opts.focus && currentFP <= 0) { reason = `${opts.tip ?? label}: no Focus Points left.`; badge = "fp"; }
             return { label, cls, icon, count: opts.count, toggle: !!opts.toggle, active: !!opts.active, tooltip, reason, badge, badgeIcon: BADGE_ICONS[badge] ?? "" };
         };
         const c = context;
@@ -434,7 +435,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             ] },
             { title: "Empower", color: "#f0abfc", buttons: [
                 c.hasPerfectedThrall && spellBtn("Perfected Thrall", "conjure-perfected-btn", "fa-crown", { spell: "Perfected Thrall", focus: true }),
-                c.hasConglomerateOfLimbs && spellBtn("Conglom\u00ADerate", "conjure-conglom-btn", "fa-hand-paper", { spell: "Conglomerate of Limbs", tip: "Conglomerate of Limbs", focus: true })
+                c.hasConglomerateOfLimbs && spellBtn("Conglom.", "conjure-conglom-btn", "fa-hand-paper", { spell: "Conglomerate of Limbs", tip: "Conglomerate of Limbs", focus: true })
             ] },
             { title: "Zones & hazards", color: "#fb7185", buttons: [
                 c.hasBloodyTendrils && spellBtn(`Bloody Tendrils (${c.tendrilCount})`, "conjure-tendrils-btn", "fa-biohazard", { spell: "Bloody Tendrils", focus: true }),
