@@ -3,6 +3,7 @@ import { executeHazard } from "../system/socket.js";
 import { notify, placementHint } from "../system/notify.js";
 import { getSpellDC, buildNecroSpellData } from "./spell-helpers.js";
 import { createNecroCard } from "../system/necro-card.js";
+import { dramatisZoneFlag, attachZoneArt } from "../system/dramatis-art.js";
 
 export function bindDreadMosquitoButtons(deck, html) {
     const dmsBtn = html.querySelector(".dms-btn");
@@ -168,6 +169,7 @@ export function bindDreadMosquitoButtons(deck, html) {
                     flags: { "necromancer-thrall-helper": { stormRegionId: regionId } }
                 };
 
+                attachZoneArt(regionData, drawingData, await dramatisZoneFlag(actor, "storm"));
                 await executeHazard(regionData, drawingData);
 
                 deck.render({ force: false });

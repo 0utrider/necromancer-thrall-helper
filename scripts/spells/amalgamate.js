@@ -1,9 +1,41 @@
 import { notify } from "../system/notify.js";
-import { getTokenDistance } from "./spell-helpers.js";
+import { getTokenDistance, applyCustomVisuals } from "./spell-helpers.js";
+import { dramatisActive } from "../system/dramatis-art.js";
 import { executeDelete } from "../system/socket.js";    
 import { getNecroEffect } from "../system/effect-catalog.js";
 import { NecroDialog } from "../ui/necro-dialog.js";
 import { createNecroCard } from "../system/necro-card.js";
+
+/**
+ * The fused thrall's token update: Large, and the Amalgamate look from Default Thrall Look (custom
+ * art, else Outrider: Dramatis art) when there is one. Otherwise its own art, scaled up a little.
+ */
+async function amalgamLook(actor, tokenDoc) {
+    const MODULE = "necromancer-thrall-helper";
+    const update = { name: `Amalgamation (${tokenDoc.name})`, width: 2, height: 2, "texture.scaleX": 1.25, "texture.scaleY": 1.25 };
+    const hasCustom = !!(actor.getFlag(MODULE, "amalgamImg") || actor.getFlag(MODULE, "amalgamRingSubject"));
+    if (!hasCustom && !dramatisActive(actor)) return update;
+    const src = tokenDoc._source;
+    const payload = {
+        name: update.name,
+        actorId: src.actorId,
+        texture: { src: src.texture?.src, scaleX: 1.25, scaleY: 1.25 },
+        ring: foundry.utils.deepClone(src.ring),
+        flags: {}
+    };
+    await applyCustomVisuals(payload, actor, "amalgam");
+    update.name = payload.name;
+    update["texture.src"] = payload.texture.src;
+    update["texture.scaleX"] = payload.texture.scaleX ?? 1.25;
+    update["texture.scaleY"] = payload.texture.scaleY ?? 1.25;
+    update.ring = payload.ring;
+    const portrait = payload.flags?.[MODULE]?.portrait;
+    if (portrait) {
+        update[`flags.${MODULE}.portrait`] = portrait;
+        update["delta.img"] = portrait;
+    }
+    return update;
+}
 
 export async function executeAmalgamate({ deck, actor, tokenDoc }) {
     const necroTokens = actor.getActiveTokens();
@@ -54,13 +86,7 @@ export async function executeAmalgamate({ deck, actor, tokenDoc }) {
                     const secondaryName = secondaryToken.name;
                     const masterLevel = actor.level || 1;
 
-                    await tokenDoc.update({
-                        name: `Amalgamation (${tokenDoc.name})`,
-                        width: 2,
-                        height: 2,
-                        "texture.scaleX": 1.25,
-                        "texture.scaleY": 1.25
-                    });
+                    await tokenDoc.update(await amalgamLook(actor, tokenDoc));
 
                     const effectData = await getNecroEffect("amalgamation", {}, { masterLevel });
 

@@ -1,0 +1,211 @@
+{
+  "base": "https://0utrider.github.io/dramatis/",
+  "tokens": {
+    "thrall-bone-warrior": [
+      {
+        "token": "extras/summons/thrall-bone-warrior-token-01.webp",
+        "portrait": "extras/summons/thrall-bone-warrior-portrait-01.webp",
+        "scale": 1.1
+      }
+    ],
+    "tendril-bone": [
+      {
+        "token": "extras/summons/tendril-bone-token-01.webp",
+        "portrait": "extras/summons/tendril-bone-portrait-01.webp",
+        "scale": 1
+      }
+    ],
+    "tendril-blood": [
+      {
+        "token": "extras/summons/tendril-blood-token-01.webp",
+        "portrait": "extras/summons/tendril-blood-portrait-01.webp",
+        "scale": 1
+      }
+    ],
+    "tendril-flesh": [
+      {
+        "token": "extras/summons/tendril-flesh-token-01.webp",
+        "portrait": "extras/summons/tendril-flesh-portrait-01.webp",
+        "scale": 1
+      }
+    ],
+    "tendril-spirit": [
+      {
+        "token": "extras/summons/tendril-spirit-token-01.webp",
+        "portrait": "extras/summons/tendril-spirit-portrait-01.webp",
+        "scale": 1
+      }
+    ],
+    "thrall-blood-warrior": [
+      {
+        "token": "extras/summons/thrall-blood-warrior-token-01.webp",
+        "portrait": "extras/summons/thrall-blood-warrior-portrait-01.webp",
+        "scale": 1.2
+      }
+    ],
+    "thrall-blood-elite": [
+      {
+        "token": "extras/summons/thrall-blood-elite-token-01.webp",
+        "portrait": "extras/summons/thrall-blood-elite-portrait-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "thrall-blood-shed": [
+      {
+        "token": "extras/summons/thrall-blood-shed-token-01.webp",
+        "portrait": "extras/summons/thrall-blood-shed-portrait-01.webp",
+        "scale": 1.2
+      }
+    ],
+    "thrall-blood-amalgam": [
+      {
+        "token": "extras/summons/thrall-blood-amalgam-token-01.webp",
+        "portrait": "extras/summons/thrall-blood-amalgam-portrait-01.webp",
+        "scale": 1.2
+      }
+    ],
+    "thrall-bone-elite": [
+      {
+        "token": "extras/summons/thrall-bone-elite-token-01.webp",
+        "portrait": "extras/summons/thrall-bone-elite-portrait-01.webp",
+        "scale": 1.1
+      }
+    ],
+    "thrall-bone-shed": [
+      {
+        "token": "extras/summons/thrall-bone-shed-token-01.webp",
+        "portrait": "extras/summons/thrall-bone-shed-portrait-01.webp",
+        "scale": 1.1
+      }
+    ],
+    "thrall-bone-amalgam": [
+      {
+        "token": "extras/summons/thrall-bone-amalgam-token-01.webp",
+        "portrait": "extras/summons/thrall-bone-amalgam-portrait-01.webp",
+        "scale": 1.1
+      }
+    ],
+    "thrall-bone-lancer": [
+      {
+        "token": "extras/summons/thrall-bone-lancer-token-01.webp",
+        "portrait": "extras/summons/thrall-bone-lancer-portrait-01.webp",
+        "scale": 1.1
+      }
+    ],
+    "thrall-bone-graveyard": [
+      {
+        "token": "extras/summons/thrall-bone-graveyard-token-01.webp",
+        "portrait": "extras/summons/thrall-bone-graveyard-portrait-01.webp",
+        "scale": 1.1
+      }
+    ],
+    "thrall-flesh-warrior": [
+      {
+        "token": "extras/summons/thrall-flesh-warrior-token-01.webp",
+        "portrait": "extras/summons/thrall-flesh-warrior-portrait-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "thrall-flesh-elite": [
+      {
+        "token": "extras/summons/thrall-flesh-elite-token-01.webp",
+        "portrait": "extras/summons/thrall-flesh-elite-portrait-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "thrall-flesh-shed": [
+      {
+        "token": "extras/summons/thrall-flesh-shed-token-01.webp",
+        "portrait": "extras/summons/thrall-flesh-shed-portrait-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "thrall-flesh-amalgam": [
+      {
+        "token": "extras/summons/thrall-flesh-amalgam-token-01.webp",
+        "portrait": "extras/summons/thrall-flesh-amalgam-portrait-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "thrall-flesh-conglomerate": [
+      {
+        "token": "extras/summons/thrall-flesh-conglomerate-token-01.webp",
+        "portrait": "extras/summons/thrall-flesh-conglomerate-portrait-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "thrall-spirit-warrior": [
+      {
+        "token": "extras/summons/thrall-spirit-warrior-token-01.webp",
+        "portrait": "extras/summons/thrall-spirit-warrior-portrait-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "thrall-spirit-elite": [
+      {
+        "token": "extras/summons/thrall-spirit-elite-token-01.webp",
+        "portrait": "extras/summons/thrall-spirit-elite-portrait-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "thrall-spirit-shed": [
+      {
+        "token": "extras/summons/thrall-spirit-shed-token-01.webp",
+        "portrait": "extras/summons/thrall-spirit-shed-portrait-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "thrall-spirit-amalgam": [
+      {
+        "token": "extras/summons/thrall-spirit-amalgam-token-01.webp",
+        "portrait": "extras/summons/thrall-spirit-amalgam-portrait-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "thrall-spirit-nightmare": [
+      {
+        "token": "extras/summons/thrall-spirit-nightmare-token-01.webp",
+        "portrait": "extras/summons/thrall-spirit-nightmare-portrait-01.webp",
+        "scale": 1.15
+      }
+    ]
+  },
+  "zones": {
+    "zone-blood-gore": [
+      {
+        "src": "tiles/zones/zone-blood-gore-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "zone-blood-mosquitos": [
+      {
+        "src": "tiles/zones/zone-blood-mosquitos-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "zone-bone-graveyard": [
+      {
+        "src": "tiles/zones/zone-bone-graveyard-01.webp",
+        "scale": 1.1
+      }
+    ],
+    "zone-flesh-horde": [
+      {
+        "src": "tiles/zones/zone-flesh-horde-01.webp",
+        "scale": 1.2
+      }
+    ],
+    "zone-flesh-thickskin": [
+      {
+        "src": "tiles/zones/zone-flesh-thickskin-01.webp",
+        "scale": 1.15
+      }
+    ],
+    "zone-spirit-scream": [
+      {
+        "src": "tiles/zones/zone-spirit-scream-01.webp",
+        "scale": 1.15
+      }
+    ]
+  }
+}

@@ -3,6 +3,7 @@ import { notify, placementHint } from "../system/notify.js";
 import { getSpellDC, getTokenDistance, snapTopLeft, buildNecroSpellData } from "./spell-helpers.js";
 import { NecroDialog } from "../ui/necro-dialog.js";
 import { createNecroCard } from "../system/necro-card.js";
+import { applyDramatisLook, dramatisZoneFlag, attachZoneArt } from "../system/dramatis-art.js";
 
 export function bindZombieHordeButtons(deck, html) {
     const sustainBtn = html.querySelector(".sustain-horde-btn");
@@ -179,12 +180,22 @@ export async function executeZombieHorde({ deck, actor, tokenDoc }) {
                     const centerX = tokenDoc.x + (tokenDoc.width * gridSize) / 2;
                     const centerY = tokenDoc.y + (tokenDoc.height * gridSize) / 2;
 
-                    await tokenDoc.update({
+                    const anchorUpdate = {
                         name: "Zombie Horde",
                         "texture.src": "systems/pf2e/icons/spells/animate-dead.webp",
                         "flags.necromancer-thrall-helper.isHordeAnchor": true,
                         "flags.necromancer-thrall-helper.hordeRadius": 10
-                    });
+                    };
+                    const look = { texture: {}, ring: {} };
+                    if (await applyDramatisLook(look, actor, "horde")) {
+                        Object.assign(anchorUpdate, {
+                            "texture.src": look.texture.src,
+                            "texture.scaleX": look.texture.scaleX,
+                            "texture.scaleY": look.texture.scaleY,
+                            "ring.enabled": false
+                        });
+                    }
+                    await tokenDoc.update(anchorUpdate);
 
                     const regionData = {
                         name: "Zombie Horde",
@@ -219,6 +230,7 @@ export async function executeZombieHorde({ deck, actor, tokenDoc }) {
                         flags: { "necromancer-thrall-helper": { anchorId: tokenDoc.id, masterId: actor.id } }
                     };
 
+                    attachZoneArt(regionData, drawingData, await dramatisZoneFlag(actor, "horde"));
                     await executeHazard(regionData, drawingData);
                     deck?.render({ force: false });
 
