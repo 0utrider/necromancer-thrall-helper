@@ -4,6 +4,21 @@ import { getSpellDC, getTokenDistance, snapTopLeft, buildNecroSpellData } from "
 import { NecroDialog } from "../ui/necro-dialog.js";
 import { createNecroCard } from "../system/necro-card.js";
 
+/** Moves in flight, by anchor id. Dismiss Horde waits for them so it never deletes the anchor mid-move. */
+const hordeMoves = new Map();
+
+function trackHordeMove(anchorId, work) {
+    const p = work().finally(() => { if (hordeMoves.get(anchorId) === p) hordeMoves.delete(anchorId); });
+    hordeMoves.set(anchorId, p);
+    return p;
+}
+
+/** Let a move in flight finish, including the token's movement animation, before the anchor goes. */
+async function settleHorde(anchor) {
+    await hordeMoves.get(anchor.id)?.catch(() => {});
+    await Promise.resolve(anchor.object?.movementAnimationPromise).catch(() => {});
+}
+
 export function bindZombieHordeButtons(deck, html) {
     const sustainBtn = html.querySelector(".sustain-horde-btn");
     if (sustainBtn) {
@@ -69,34 +84,36 @@ export function bindZombieHordeButtons(deck, html) {
 
                 cleanUp();
 
-                let newRadiusFeet = currentRadiusFeet;
-                const consumedThralls = canvas.scene.tokens.filter(t => {
-                    if (t.id === anchor.id) return false;
-                    if (t.getFlag("necromancer-thrall-helper", "isHordeAnchor")) return false;
-                    if (t.getFlag("necromancer-thrall-helper", "masterId") !== actor.id) return false;
-                    const tCenterX = t.x + (t.width * gridSize) / 2;
-                    const tCenterY = t.y + (t.height * gridSize) / 2;
-                    return Math.hypot(tCenterX - destCenterX, tCenterY - destCenterY) <= currentRadiusPixels;
-                });
+                await trackHordeMove(anchor.id, async () => {
+                    let newRadiusFeet = currentRadiusFeet;
+                    const consumedThralls = canvas.scene.tokens.filter(t => {
+                        if (t.id === anchor.id) return false;
+                        if (t.getFlag("necromancer-thrall-helper", "isHordeAnchor")) return false;
+                        if (t.getFlag("necromancer-thrall-helper", "masterId") !== actor.id) return false;
+                        const tCenterX = t.x + (t.width * gridSize) / 2;
+                        const tCenterY = t.y + (t.height * gridSize) / 2;
+                        return Math.hypot(tCenterX - destCenterX, tCenterY - destCenterY) <= currentRadiusPixels;
+                    });
 
-                if (consumedThralls.length > 0) {
-                    newRadiusFeet = Math.min(30, currentRadiusFeet + (5 * consumedThralls.length));
-                    for (const t of consumedThralls) {
-                        await executeDelete(t.id);
+                    if (consumedThralls.length > 0) {
+                        newRadiusFeet = Math.min(30, currentRadiusFeet + (5 * consumedThralls.length));
+                        for (const t of consumedThralls) {
+                            await executeDelete(t.id);
+                        }
+
+                        if (newRadiusFeet > currentRadiusFeet) {
+                            createNecroCard({
+                                speaker: ChatMessage.getSpeaker({ actor }),
+                                content: `<p><strong>Zombie Horde Feasts!</strong> By moving over its own thralls, the horde consumes ${consumedThralls.length} of them instantly, swelling its radius to ${newRadiusFeet} feet!</p>`
+                            });
+                        }
                     }
 
-                    if (newRadiusFeet > currentRadiusFeet) {
-                        createNecroCard({
-                            speaker: ChatMessage.getSpeaker({ actor }),
-                            content: `<p><strong>Zombie Horde Feasts!</strong> By moving over its own thralls, the horde consumes ${consumedThralls.length} of them instantly, swelling its radius to ${newRadiusFeet} feet!</p>`
-                        });
-                    }
-                }
-
-                await anchor.update({
-                    x: snapped.x,
-                    y: snapped.y,
-                    "flags.necromancer-thrall-helper.hordeRadius": newRadiusFeet
+                    await anchor.update({
+                        x: snapped.x,
+                        y: snapped.y,
+                        "flags.necromancer-thrall-helper.hordeRadius": newRadiusFeet
+                    });
                 });
             };
 
@@ -114,6 +131,8 @@ export function bindZombieHordeButtons(deck, html) {
                 t.getFlag("necromancer-thrall-helper", "isHordeAnchor")
             );
             for (const a of anchors) {
+                await settleHorde(a);
+                if (!canvas.scene.tokens.has(a.id)) continue;
                 const rIds = canvas.scene.regions.filter(r => r.getFlag("necromancer-thrall-helper", "anchorId") === a.id).map(r => r.id);
                 const dIds = canvas.scene.drawings.filter(d => d.getFlag("necromancer-thrall-helper", "anchorId") === a.id).map(d => d.id);
                 if (rIds.length || dIds.length) {
