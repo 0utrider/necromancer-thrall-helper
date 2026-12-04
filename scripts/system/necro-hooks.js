@@ -2023,15 +2023,29 @@ Hooks.on("pf2e.startTurn", async (combatant) => {
         const thralls = canvas.scene.tokens.filter(t => t.id !== anchor.id && !t.getFlag("necromancer-thrall-helper", "isHordeAnchor") && t.flags?.["necromancer-thrall-helper"]?.masterId === combatant.actor.id && Math.hypot((t.x + (t.width * gridSize) / 2) - cX, (t.y + (t.height * gridSize) / 2) - cY) <= pixels);
 
         if (thralls.length > 0) {
-            const newRadius = Math.min(30, radiusFeet + (5 * thralls.length));
-            for (const t of thralls) await t.delete();
+            // The horde destroys every thrall in it and grows 5 feet per thrall destroyed. The Perfected
+            // Thrall loses 20 HP instead of being destroyed (preDeleteToken), so it only feeds the horde
+            // when that loss would drop it to 0 HP.
+            let destroyed = 0;
+            for (const t of thralls) {
+                const isPerfected = t.getFlag("necromancer-thrall-helper", "isPerfectedThrall") || (t.getFlag("necromancer-thrall-helper", "baseName") ?? t.name).includes("Perfected");
+                const hp = t.actor?.system?.attributes?.hp?.value ?? 0;
+                if (isPerfected && hp > 20) {
+                    await t.delete(); // blocked by preDeleteToken, which takes the 20 HP
+                    continue;
+                }
+                if (isPerfected && hp > 0) await t.actor.update({ "system.attributes.hp.value": 0 });
+                await t.delete();
+                destroyed++;
+            }
+            const newRadius = Math.min(30, radiusFeet + (5 * destroyed));
 
             if (newRadius > radiusFeet) {
                 await anchor.setFlag("necromancer-thrall-helper", "hordeRadius", newRadius);
                 pixels = (newRadius / gridDist) * gridSize;
                 await updateIfExists(canvas.scene.regions.find(r => r.getFlag("necromancer-thrall-helper", "anchorId") === anchor.id), { shapes: [{ type: "ellipse", hole: false, x: cX, y: cY, radiusX: pixels, radiusY: pixels, rotation: 0 }] });
                 await updateIfExists(canvas.scene.drawings.find(d => d.getFlag("necromancer-thrall-helper", "anchorId") === anchor.id), { x: cX - pixels, y: cY - pixels, shape: { type: "e", width: pixels * 2, height: pixels * 2 } });
-                createNecroCard({ speaker: ChatMessage.getSpeaker({ actor: combatant.actor }), content: `<p><strong>Zombie Horde Expands!</strong> The horde consumes ${thralls.length} thrall(s), swelling its radius to ${newRadius} feet!</p>` });
+                createNecroCard({ speaker: ChatMessage.getSpeaker({ actor: combatant.actor }), content: `<p><strong>Zombie Horde Expands!</strong> The horde consumes ${destroyed} thrall(s), swelling its radius to ${newRadius} feet!</p>` });
             }
         }
     }
