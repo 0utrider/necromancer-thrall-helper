@@ -473,7 +473,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
                 c.hasBloodyTendrils && spellBtn("Bloody Tendrils", "conjure-tendrils-btn", "fa-biohazard", { spell: "Bloody Tendrils", focus: true }),
                 c.hasDreadMosquitoStorm && (c.activeStormCount
                     ? spellBtn("Dismiss Mosquito Swarm", "dismiss-storm-btn", "fa-times-circle")
-                    : spellBtn("Dread Mosquito Swarm", "dms-btn", "fa-bug", { spell: ["Dread Mosquito Swarm", "Dread Mosquito Storm"], focus: true })),
+                    : spellBtn("Dread Mosquitos", "dms-btn", "fa-bug", { spell: ["Dread Mosquito Swarm", "Dread Mosquito Storm"], tip: "Dread Mosquito Storm", focus: true })),
                 c.activeGoreCount && spellBtn("Dismiss Gore Field", "dismiss-gore-btn", "fa-ban"),
                 c.activeHordeCount && spellBtn("Move Horde", "sustain-horde-btn", "fa-arrows-alt"),
                 c.activeHordeCount && spellBtn("Dismiss Horde", "dismiss-horde-btn", "fa-ban"),
