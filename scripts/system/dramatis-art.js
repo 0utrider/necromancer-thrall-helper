@@ -45,6 +45,9 @@ const ZONE_SUBJECTS = {
     scream: "zone-spirit-scream"
 };
 
+/** Busy zone art drawn fainter than the necromancer's opacity: the swarm sits at 0.4 at the default 0.65. */
+const ZONE_ALPHA_FACTOR = { storm: 0.4 / 0.65 };
+
 const warned = new Set();
 function warnOnce(key, message) {
     if (warned.has(key)) return;
@@ -133,6 +136,11 @@ export function dramatisZoneAlpha(actor) {
     return Number.isFinite(v) ? Math.min(1, Math.max(0.1, v)) : ZONE_TILE_ALPHA;
 }
 
+/** Tile opacity for one zone kind: the necromancer's opacity times that zone's factor. */
+function zoneTileAlpha(actor, zone) {
+    return Math.round(dramatisZoneAlpha(actor) * (ZONE_ALPHA_FACTOR[zone] ?? 1) * 100) / 100;
+}
+
 export function dramatisActive(actor) {
     if (!actor) return false;
     const mode = dramatisMode(actor);
@@ -207,7 +215,7 @@ export async function applyDramatisLook(payload, actor, kind) {
 /* -------------------------------------------- */
 
 /**
- * The value for a zone region's `flags.necromancer-thrall-helper.dramatisZone`: { src, scale, alpha, actor },
+ * The value for a zone region's `flags.necromancer-thrall-helper.dramatisZone`: { src, scale, alpha, actor, zone },
  * or null when Dramatis art is off or won't load. Put it on the Region (or the template, which
  * Foundry v14 stores as a Region): the GM then keeps a Tile on it (see setupDramatisZoneTiles).
  */
@@ -220,7 +228,7 @@ export async function dramatisZoneFlag(actor, zone) {
         warnOnce("zone", "Couldn't load the Outrider: Dramatis zone art (offline?). Using the usual zone look instead.");
         return null;
     }
-    return { src: art.src, scale: art.scale, alpha: dramatisZoneAlpha(actor), actor: actor.uuid };
+    return { src: art.src, scale: art.scale, alpha: zoneTileAlpha(actor, zone), actor: actor.uuid, zone };
 }
 
 /**
@@ -300,11 +308,12 @@ export function setupDramatisZoneTiles() {
     // The necromancer changed their zone art opacity: apply it to their zones already placed.
     Hooks.on("updateActor", async (actor, changes) => {
         if (!isLeadGM() || foundry.utils.getProperty(changes, `flags.${MODULE}.dramatisZoneAlpha`) === undefined) return;
-        const alpha = dramatisZoneAlpha(actor);
         for (const scene of game.scenes) {
-            const regionIds = new Set(scene.regions.filter(r => r.getFlag(MODULE, "dramatisZone")?.actor === actor.uuid).map(r => r.id));
-            const updates = scene.tiles.filter(t => regionIds.has(t.getFlag(MODULE, "zoneRegionId")) && t.alpha !== alpha)
-                .map(t => ({ _id: t.id, alpha }));
+            const alphaByRegion = new Map(scene.regions.filter(r => r.getFlag(MODULE, "dramatisZone")?.actor === actor.uuid)
+                .map(r => [r.id, zoneTileAlpha(actor, r.getFlag(MODULE, "dramatisZone").zone)]));
+            const updates = scene.tiles.map(t => ({ t, alpha: alphaByRegion.get(t.getFlag(MODULE, "zoneRegionId")) }))
+                .filter(({ t, alpha }) => alpha !== undefined && t.alpha !== alpha)
+                .map(({ t, alpha }) => ({ _id: t.id, alpha }));
             if (updates.length) await scene.updateEmbeddedDocuments("Tile", updates).catch(() => {});
         }
     });
