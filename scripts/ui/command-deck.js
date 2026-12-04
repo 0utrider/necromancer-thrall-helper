@@ -261,16 +261,6 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         const maxFocus = Math.min(3, actor?.system?.resources?.focus?.max || 0);
         const focusPips = Array.from({ length: maxFocus }, (_, idx) => ({ index: idx + 1, filled: idx + 1 <= currentFP }));
 
-        let consumeText = "Consume Thrall";
-        let consumeDisabled = false;
-        if (consumeUsed) {
-            consumeText = "Consume Thrall (Used Today)";
-            consumeDisabled = true;
-        } else if (currentFP > 0) {
-            consumeText = "Consume Thrall (Requires 0 FP)";
-            consumeDisabled = true;
-        }
-
         const hasBloodyTendrils = hasItemSubstring("bloody tendrils");
         const spellRank = Math.ceil(necroLevel / 2);
         const tendrilCount = hasBloodyTendrils ? (3 + Math.floor(Math.max(0, spellRank - 3) / 3)) : 0;
@@ -297,8 +287,6 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             map0Active: mapPenalty === 0 ? "active" : "",
             map5Active: mapPenalty === -5 ? "active" : "",
             map10Active: mapPenalty === -10 ? "active" : "",
-            consumeText,
-            consumeDisabled,
             hasSpiritFascination: actorHasSpiritFascination(actor),
             hasThrallVitality: canThrallDealVitality(actor),
             hasPuppeteer: actor?.items.some(i => i.name.toLowerCase().includes("puppeteer") || i.system?.slug?.includes("puppeteer")) || getFatalMethodName(actor)?.toLowerCase().includes("puppeteer") || false,
@@ -415,6 +403,54 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             label: game.i18n.localize(CONFIG.PF2E?.damageTypes?.[type] ?? type),
             color: DMG_COLORS[type], icon: DMG_ICONS[type]
         }));
+
+        // Spell and ability buttons by section, only what this necromancer has. The bind* functions in
+        // scripts/spells find them by class. Greyed ones (no Focus Points, used today) give the reason.
+        const findSpell = (names) => actor?.items.find(i => i.type === "spell" && names.includes(i.name.toLowerCase().trim()));
+        const spellBtn = (label, cls, icon, opts = {}) => {
+            const item = opts.spell ? findSpell([].concat(opts.spell).map(n => n.toLowerCase())) : null;
+            const range = item?.system?.range?.value;
+            const tooltip = [opts.tip ?? label, range ? `Range ${range}` : "", opts.focus ? "Costs 1 Focus Point" : ""].filter(Boolean).join(". ") + ".";
+            let reason = "", badge = "";
+            if (opts.used) { reason = opts.used; badge = "used"; }
+            else if (opts.focus && currentFP <= 0) { reason = `${label}: no Focus Points left.`; badge = "fp"; }
+            return { label, cls, icon, count: opts.count, toggle: !!opts.toggle, active: !!opts.active, tooltip, reason, badge, badgeIcon: BADGE_ICONS[badge] ?? "" };
+        };
+        const c = context;
+        const sections = [
+            { title: "Raise", color: "#2dd4bf", buttons: [
+                spellBtn("Spawn 1", "spawn-btn", "fa-ghost", { count: 1, tip: "Spawn 1 thrall" }),
+                spellBtn("Spawn 2", "spawn-btn", "fa-skull-crossbones", { count: 2, tip: "Spawn 2 thralls" }),
+                c.hasSkeletalLancers && spellBtn("Skeletal Lancers", "conjure-lancers-btn", "fa-shield-alt", { spell: "Skeletal Lancers", tip: "Skeletal Lancers (5)", focus: true }),
+                c.hasLivingGraveyard && spellBtn("Living Graveyard", "living-graveyard-btn", "fa-monument", { spell: "Living Graveyard", focus: true }),
+                c.isGraveyardActive && spellBtn("Shed 5 Corpses", "graveyard-shed-btn", "fa-ghost"),
+                c.canConjureNightmare && spellBtn("Recurring Nightmare", "conjure-nightmare-btn", "fa-ghost", { spell: "Recurring Nightmare", focus: true }),
+                c.canSustainNightmare && spellBtn("Resummon Nightmare", "sustain-nightmare-btn", "fa-sync-alt", { tip: "Resummon the Recurring Nightmare (once per round)" }),
+                c.canSustainNightmare && spellBtn("End Nightmare", "end-nightmare-btn", "fa-ban", { tip: "Let the Nightmare fade" }),
+                c.hasInstantArmy && spellBtn("Instant Army", "instant-army-btn", "fa-khanda", { spell: "Instant Army", tip: "Instant Army (once per day)", used: c.instantArmyUsed ? "Instant Army was already used today." : "" })
+            ] },
+            { title: "Empower", color: "#f0abfc", buttons: [
+                c.hasPerfectedThrall && spellBtn("Perfected Thrall", "conjure-perfected-btn", "fa-crown", { spell: "Perfected Thrall", focus: true }),
+                c.hasConglomerateOfLimbs && spellBtn("Conglomerate", "conjure-conglom-btn", "fa-hand-paper", { spell: "Conglomerate of Limbs", tip: "Conglomerate of Limbs", focus: true })
+            ] },
+            { title: "Zones & hazards", color: "#fb7185", buttons: [
+                c.hasBloodyTendrils && spellBtn(`Bloody Tendrils (${c.tendrilCount})`, "conjure-tendrils-btn", "fa-biohazard", { spell: "Bloody Tendrils", focus: true }),
+                c.hasDreadMosquitoStorm && (c.activeStormCount
+                    ? spellBtn("Dismiss Mosquito Swarm", "dismiss-storm-btn", "fa-times-circle")
+                    : spellBtn("Dread Mosquito Swarm", "dms-btn", "fa-bug", { spell: ["Dread Mosquito Swarm", "Dread Mosquito Storm"], focus: true })),
+                c.activeGoreCount && spellBtn("Dismiss Gore Field", "dismiss-gore-btn", "fa-ban"),
+                c.activeHordeCount && spellBtn("Move Horde", "sustain-horde-btn", "fa-arrows-alt"),
+                c.activeHordeCount && spellBtn("Dismiss Horde", "dismiss-horde-btn", "fa-ban"),
+                c.hasHallowedEarth && spellBtn("Hallowed Earth", "hallowed-btn", "fa-sun", { toggle: true, active: c.isHallowedActive, tip: c.isHallowedActive ? "Hallowed Earth is active: click to dismiss it" : "Hallowed Earth" }),
+                c.hasCorruptedGround && spellBtn("Corrupted Ground", "corrupted-btn", "fa-moon", { toggle: true, active: c.isCorruptedActive, tip: c.isCorruptedActive ? "Corrupted Ground is active: click to dismiss it" : "Corrupted Ground" })
+            ] },
+            { title: "Other", color: "#fbbf24", buttons: [
+                c.hasCollateralReinforcement && spellBtn("Collateral Reinforcement", "collateral-btn", "fa-shield-alt"),
+                c.hasReclaimPower && spellBtn("Reclaim Power", "reclaim-btn", "fa-heart-crack"),
+                c.hasBodyShield && spellBtn("Body Shield", "body-shield-btn", "fa-shield-virus")
+            ] }
+        ];
+        context.spellSections = sections.map(sec => ({ ...sec, buttons: sec.buttons.filter(Boolean) })).filter(sec => sec.buttons.length);
 
         return context;
     }
@@ -673,7 +709,15 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             });
         });
 
-        // 4. Bind all top-bar summon & utility buttons
+        // 4. Bind all summon & utility buttons. A greyed-out one (no Focus Points, used today) only
+        //    repeats its reason: the capture listener stops the click before the spell's own handler.
+        html.querySelector(".spell-grid")?.addEventListener("click", (e) => {
+            const btn = e.target.closest(".deck-spell-btn.unavailable");
+            if (!btn) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            notify("warn", btn.dataset.tooltip);
+        }, true);
         bindHeaderSpellButtons(this, html);
 
         // 5. Roster tiles: click selects the summon and controls + pans to its token (Shift+Click adds
