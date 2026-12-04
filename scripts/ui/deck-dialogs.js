@@ -292,7 +292,7 @@ export async function openDefaultLookDialog(actor) {
                     if (!art) { note.hide(); continue; }
                     note.text(custom
                         ? "Your Token Art below replaces the Outrider: Dramatis art. Clear it (and Ring Subject) to use Dramatis."
-                        : `Blank Token Art: Outrider: Dramatis art at scale ${art.scale}, ring painted in. The ring and scale settings below apply to your own art.`).show();
+                        : `Blank Token Art: Outrider: Dramatis art at scale ${art.scale}, ${key === "tendril" ? "no ring" : "ring painted in"}. The ring and scale settings below apply to your own art.`).show();
                 }
             };
             dialogHtml.find("#dramatis-art-mode").on("change", syncDramatis);

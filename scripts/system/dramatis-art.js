@@ -48,6 +48,9 @@ const ZONE_SUBJECTS = {
 /** Busy zone art drawn fainter than the necromancer's opacity: the swarm sits at 0.4 at the default 0.65. */
 const ZONE_ALPHA_FACTOR = { storm: 0.4 / 0.65 };
 
+/** Token scale by summon kind, over the manifest's. Tendril art has no ring, so its measured scale only fits the square; it reads better larger. */
+const TOKEN_SCALE = { tendril: 1.4 };
+
 const warned = new Set();
 function warnOnce(key, message) {
     if (warned.has(key)) return;
@@ -171,7 +174,8 @@ function tokenSubject(actor, kind) {
 
 /** The Dramatis art there is for this summon kind, on or off (sync; null until the index loads). */
 export function peekDramatisArt(actor, kind) {
-    return index?.tokens[tokenSubject(actor, kind)]?.[0] ?? null;
+    const look = index?.tokens[tokenSubject(actor, kind)]?.[0];
+    return look ? { ...look, scale: TOKEN_SCALE[kind] ?? look.scale } : null;
 }
 
 /** Synchronous look-up for UI: the art this necromancer's summons get now, or null. */
@@ -203,8 +207,9 @@ export async function applyDramatisLook(payload, actor, kind) {
     if (!look) return false;
     payload.texture ??= {};
     payload.texture.src = look.token;
-    payload.texture.scaleX = look.scale;
-    payload.texture.scaleY = look.scale;
+    const scale = TOKEN_SCALE[kind] ?? look.scale;
+    payload.texture.scaleX = scale;
+    payload.texture.scaleY = scale;
     if (payload.ring) payload.ring.enabled = false;
     if (look.portrait) foundry.utils.setProperty(payload, `flags.${MODULE}.portrait`, look.portrait);
     return true;
