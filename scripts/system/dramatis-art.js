@@ -267,6 +267,12 @@ async function createZoneTile(region) {
     if (!art?.src || !scene || zoneTilesOf(scene, region.id).length) return;
     const geometry = tileGeometry(region, art);
     if (!geometry) return;
+    // A template becomes an always-visible Region whose grid highlight hides the art. The art shows
+    // the zone now, so draw the region only on the Regions layer, like the module's other zones.
+    const { ALWAYS, OBSERVER, LAYER_UNLOCKED } = CONST.REGION_VISIBILITY;
+    if ([ALWAYS, OBSERVER].includes(region.visibility)) {
+        await region.update({ visibility: LAYER_UNLOCKED }).catch(() => {});
+    }
     const bottom = region.elevation?.bottom;
     await scene.createEmbeddedDocuments("Tile", [{
         ...geometry,

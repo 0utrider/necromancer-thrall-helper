@@ -194,6 +194,11 @@ export async function executeZombieHorde({ deck, actor, tokenDoc }) {
                             "texture.scaleY": look.texture.scaleY,
                             "ring.enabled": false
                         });
+                        const portrait = look.flags?.["necromancer-thrall-helper"]?.portrait;
+                        if (portrait) {
+                            anchorUpdate["flags.necromancer-thrall-helper.portrait"] = portrait;
+                            anchorUpdate["delta.img"] = portrait;
+                        }
                     }
                     await tokenDoc.update(anchorUpdate);
 
