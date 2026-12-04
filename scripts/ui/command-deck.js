@@ -7,8 +7,8 @@ import { userOwns } from "../system/necro-resolve.js";
 import { findNecroEffect } from "../system/effect-catalog.js";
 import { openDefaultLookDialog, openNecroSettingsDialog, openSpellcastingCheckDialog } from "./deck-dialogs.js";
 import { bindHeaderSpellButtons, THRALL_ACTIONS } from "../spells/index.js";
+import { DMG_COLORS, DMG_ICONS } from "../system/dmg-palette.js";
 import {
-    THRALL_DMG_COLORS,
     actorHasSpiritFascination,
     actorHasMasteryOfLifeAndDeath,
     canThrallDealVitality,
@@ -31,6 +31,53 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 // Thrall tokens with an action in flight. Stops double-clicks from running one action twice.
 const BUSY_THRALLS = new Set();
+
+// Thrall actions for the shared panel, in the old dropdown's order. has: the context flag that
+// shows it; range: feet from the necromancer (a commanded Strike has none); focus: costs 1 FP.
+const DECK_ACTIONS = [
+    { id: "strike", label: "Strike", damage: true },
+    { id: "charge", label: "Charge", range: 30, damage: true, show: t => !t?.isTendril && !t?.isConglomerate },
+    { id: "conglomerate-charge", label: "Conglomerate Charge", damage: true, show: t => !!t?.isConglomerate },
+    { id: "explode", label: "Necrotic Bomb", has: "hasNecroticBomb", range: 30, focus: true },
+    { id: "bony-barrage", label: "Bony Barrage", has: "hasBonyBarrage", range: 30, focus: true },
+    { id: "bone-spear", label: "Bone Spear", has: "hasBoneSpear", range: 30, focus: true },
+    { id: "blossoming-gore", label: "Blossoming Gore", has: "hasBlossomingGore", range: 60, focus: true },
+    { id: "flesh-tsunami", label: "Flesh Tsunami", has: "hasFleshTsunami", range: 30, focus: true },
+    { id: "zombie-horde", label: "Zombie Horde", has: "hasZombieHorde", range: 30, focus: true },
+    { id: "calcification", label: "Calcification", has: "hasCalcification", range: 30, focus: true },
+    { id: "temporary-possession", label: "Temporary Possession", has: "hasTemporaryPossession", range: 30, focus: true },
+    { id: "deathly-scream", label: "Deathly Scream", has: "hasDeathlyScream", range: 30, focus: true },
+    { id: "life-tap", label: "Life Tap", has: "hasLifeTap", range: 30, focus: true },
+    { id: "blood-infusion", label: "Blood Infusion", has: "hasBloodInfusion", focus: true },
+    { id: "dead-weight", label: "Dead Weight", has: "hasDeadWeight", range: 30, focus: true },
+    { id: "muscle-barrier", label: "Muscle Barrier", has: "hasMuscleBarrier", range: 30, focus: true },
+    { id: "song-of-the-soul", label: "Song of the Soul", has: "hasSongOfTheSoul", range: 30, focus: true },
+    { id: "bind-heroic-spirit", label: "Bind Heroic Spirit", has: "hasBindHeroicSpirit", range: 30, focus: true },
+    { id: "reanimate-foe", label: "Reanimate Foe", has: "hasReanimateFoe", range: 30, focus: true },
+    { id: "bone-burst", label: "Bone Burst", has: "hasBoneBurst", range: 30 },
+    { id: "amalgamate", label: "Amalgamate", has: "hasAmalgamate", range: 30 },
+    { id: "consume-thrall", label: "Consume Thrall", has: "hasPuppeteer", range: 30 }
+];
+const BADGE_ICONS = { fp: "fa-ban", range: "fa-arrows-left-right", used: "fa-check", other: "fa-lock" };
+const NO_SELECTION = "Select a summon first: click its tile or its token.";
+
+// Default Look flag prefix per summon kind (see openDefaultLookDialog), matched on the base creature name.
+const LOOK_PREFIXES = [
+    ["bloody tendril", "tendril"], ["skeletal lancer", "lancer"], ["recurring nightmare", "nightmare"],
+    ["living graveyard", "graveyard"], ["conglomerate", "conglom"], ["shed corpse", "shed"]
+];
+const VIDEO_EXT = /\.(webm|mp4|m4v|ogv)$/i;
+
+/** The Default Look portrait (else image) the necromancer set for a summon kind, if any. */
+function defaultLookImage(actor, kindName) {
+    const name = kindName.toLowerCase().trim();
+    const prefix = name === "thrall" ? "defaultThrall" : LOOK_PREFIXES.find(([match]) => name.includes(match))?.[1];
+    if (!prefix || !actor) return null;
+    const portrait = actor.getFlag("necromancer-thrall-helper", `${prefix}Portrait`);
+    if (portrait) return portrait;
+    const img = actor.getFlag("necromancer-thrall-helper", `${prefix}Img`);
+    return img && !VIDEO_EXT.test(img) ? img : null;
+}
 
 export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
@@ -73,6 +120,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         this.actionStates = {};
         this.spiritStates = {};
         this.imageCache = {};
+        this.selectedId = null;
 
         this._onCreateToken = Hooks.on("createToken", () => {
             if (this.rendered) setTimeout(() => this.render({ force: false }), 200);
@@ -88,6 +136,28 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         this._onActorUpdate = Hooks.on("updateActor", (doc) => {
             if (this.rendered && doc.id === this.necroId) this.render({ force: false });
         });
+        // Selecting a summon's token on the canvas selects it in the deck too.
+        this._onControlToken = Hooks.on("controlToken", (token, controlled) => {
+            if (controlled && this.rendered && this.element.querySelector(`.thrall-row[data-token-id="${token.id}"]`)) {
+                this._selectSummon(token.id);
+            }
+        });
+        // Hovering a folded summon's token rolls its group out; leaving rolls it back up after a delay.
+        this._onHoverToken = Hooks.on("hoverToken", (token, hovered) => {
+            if (!this.rendered) return;
+            const tile = this.element.querySelector(`.roster-strip .thrall-row[data-token-id="${token.id}"]`);
+            if (!tile) return;
+            const kind = tile.dataset.kind;
+            if (hovered) {
+                this._canvasHoverKind = kind;
+                this._openStrip(kind);
+            } else {
+                if (this._canvasHoverKind === kind) this._canvasHoverKind = null;
+                this._closeStripSoon(kind);
+            }
+        });
+        this._onWindowResize = () => this._relayoutSoon();
+        window.addEventListener("resize", this._onWindowResize);
     }
 
     /** @override */
@@ -96,6 +166,12 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         Hooks.off("updateToken", this._onTokenUpdate);
         Hooks.off("deleteToken", this._onTokenDelete);
         Hooks.off("updateActor", this._onActorUpdate);
+        Hooks.off("controlToken", this._onControlToken);
+        Hooks.off("hoverToken", this._onHoverToken);
+        window.removeEventListener("resize", this._onWindowResize);
+        this._rosterObserver?.disconnect();
+        clearTimeout(this._stripTimer);
+        cancelAnimationFrame(this._layoutRaf);
         return super.close(options);
     }
 
@@ -157,7 +233,9 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
                 isTendril: !!t.flags?.["necromancer-thrall-helper"]?.tendrilTetherId,
                 tendrilReachFt,
                 isConglomerate: kindName.toLowerCase().includes("conglomerate"),
-                isLivingGraveyard: kindName.includes("Living Graveyard")
+                isLivingGraveyard: kindName.includes("Living Graveyard"),
+                isOwner: !!t.actor?.isOwner,
+                tooltip: `${t.name}${hasMasterDist ? `, ${distToMaster} ft away` : ""}. ${nearbyEnemies} enemies, ${nearbyFriendlies} allies within 10 ft.`
             };
         });
 
@@ -206,7 +284,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             t.getFlag("necromancer-thrall-helper", "isHordeAnchor")
         ) || [];
 
-        return {
+        const context = {
             canBrowse: game.user.hasPermission("FILES_BROWSE"),
             actorName: actor?.name || "Necromancer",
             actorLevel: necroLevel,
@@ -265,6 +343,216 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             hasInstantArmy: hasSpell("Instant Army"),
             instantArmyUsed: actor?.getFlag("necromancer-thrall-helper", "instantArmyUsed") || false
         };
+
+        // Roster: summons grouped by base creature, in spawn order. Kinds with 2+ get a group tile
+        // that _layoutRoster shows only when the roster is crowded.
+        if (!activeThralls.some(t => t.id === this.selectedId)) this.selectedId = null;
+        const sel = activeThralls.find(t => t.id === this.selectedId) ?? null;
+        const kinds = new Map();
+        for (const t of activeThralls) {
+            t.selected = t.id === this.selectedId;
+            const key = t.kindName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+            if (!kinds.has(key)) kinds.set(key, { key, label: t.kindName, isTendril: t.isTendril, members: [] });
+            kinds.get(key).members.push(t);
+        }
+        let order = 0;
+        context.rosterKinds = [...kinds.values()].map(k => {
+            const count = k.members.length;
+            const kind = {
+                ...k, count,
+                canGroup: count > 1,
+                img: defaultLookImage(actor, k.label) || k.members[0].img,
+                hasSelected: k.members.some(m => m.selected),
+                tooltip: `${count} ${k.label}. Hover or click to show them.`,
+                order: order++
+            };
+            for (const m of k.members) m.order = order++;
+            return kind;
+        });
+
+        // Shared actions panel for the selected summon
+        const reasonFor = (a) => {
+            if (!sel) return { reason: NO_SELECTION };
+            if (!sel.isOwner) return { badge: "other", reason: "You don't own this thrall. Ask the GM to give you ownership." };
+            if (a.id === "consume-thrall") {
+                if (consumeUsed) return { badge: "used", reason: "Consume Thrall was already used today." };
+                if (currentFP > 0) return { badge: "other", reason: "Consume Thrall needs you to be at 0 Focus Points." };
+            }
+            if (a.focus && currentFP <= 0) return { badge: "fp", reason: "No Focus Points left." };
+            if (a.range && sel.hasMasterDist && sel.distToMaster > a.range) {
+                return { badge: "range", reason: `${sel.name} is ${sel.distToMaster} ft away. ${a.label} needs ${a.range} ft or closer.` };
+            }
+            return null;
+        };
+        const visible = DECK_ACTIONS.filter(a => (!a.has || context[a.has]) && (!a.show || !sel || a.show(sel)));
+        const wanted = sel ? this.actionStates[sel.id] : null;
+        const activeId = visible.some(a => a.id === wanted) ? wanted : "strike";
+        context.panelActions = visible.map(a => {
+            const r = reasonFor(a);
+            return {
+                id: a.id, label: a.label, usesDamage: !!a.damage, active: a.id === activeId,
+                reason: r?.reason ?? "", badge: r?.badge ?? "", badgeIcon: BADGE_ICONS[r?.badge] ?? ""
+            };
+        });
+        const current = context.panelActions.find(a => a.active);
+        context.execReason = current?.reason ?? "";
+        context.execLabel = current?.label ?? "";
+        context.showDamage = !!current?.usesDamage;
+        context.noSelectionReason = NO_SELECTION;
+        context.selected = sel ? {
+            ...sel,
+            sub: [sel.name !== sel.kindName ? sel.kindName : "", sel.isTendril ? "Stationary" : ""].filter(Boolean).join(" \u00b7 ")
+        } : null;
+
+        const types = ["bludgeoning", "piercing", "slashing"];
+        if (context.hasSpiritFascination) types.push("spirit", "void");
+        if (context.hasThrallVitality) types.push("vitality");
+        const activeType = (sel && this.spiritStates[sel.id]) || "bludgeoning";
+        context.damageTypes = types.map(type => ({
+            type, active: type === activeType,
+            label: game.i18n.localize(CONFIG.PF2E?.damageTypes?.[type] ?? type),
+            color: DMG_COLORS[type], icon: DMG_ICONS[type]
+        }));
+
+        return context;
+    }
+
+    /** Make a summon the deck's selection and redraw the actions panel for it. */
+    _selectSummon(tokenId) {
+        if (this.selectedId === tokenId) return;
+        this.selectedId = tokenId;
+        this.render({ force: false });
+    }
+
+    /**
+     * Fold same-kind summons into their group tile when one tile each would pass the row budget
+     * (about a third of the screen height: 2 to 4 rows). The largest kind folds first; tendrils win
+     * ties. Folded tiles move into a strip that rolls out from the group tile.
+     */
+    _layoutRoster(html) {
+        const roster = html.querySelector(".deck-roster");
+        const grid = roster?.querySelector(".roster-tiles");
+        if (!grid) return;
+
+        // Back to one tile per summon, in template order.
+        [...roster.querySelectorAll("[data-order]")]
+            .sort((a, b) => a.dataset.order - b.dataset.order)
+            .forEach(el => grid.appendChild(el));
+        roster.querySelectorAll(".roster-strip").forEach(s => s.remove());
+        const groups = [...grid.querySelectorAll(".roster-group")];
+        groups.forEach(g => { g.hidden = true; });
+        if (!groups.length) return;
+
+        const gap = 6;
+        const cols = Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length);
+        const tile = grid.querySelector(".thrall-row")?.offsetWidth || 58;
+        const rows = Math.min(4, Math.max(2, Math.floor((window.innerHeight * 0.35) / (tile + gap))));
+        const count = g => Number(g.dataset.count);
+        let tiles = grid.querySelectorAll(".thrall-row").length;
+        const folded = [];
+        for (const g of groups.slice().sort((a, b) => count(b) - count(a) || (b.dataset.tendril === "true") - (a.dataset.tendril === "true"))) {
+            if (tiles <= cols * rows) break;
+            folded.push(g);
+            tiles -= count(g) - 1;
+        }
+
+        const strips = folded.map(g => {
+            g.hidden = false;
+            const strip = document.createElement("div");
+            strip.className = "roster-strip";
+            strip.dataset.kind = g.dataset.kind;
+            grid.querySelectorAll(`.thrall-row[data-kind="${g.dataset.kind}"]`).forEach(m => strip.appendChild(m));
+            roster.appendChild(strip);
+            this._bindStrip(g, strip);
+            return [g, strip];
+        });
+        // Place strips once every fold is done: folding moves the group tiles.
+        for (const [g, strip] of strips) {
+            const n = strip.children.length, c = Math.min(n, cols), r = Math.ceil(n / c), pad = 7;
+            const w = c * tile + (c - 1) * gap + pad * 2, h = r * tile + (r - 1) * gap + pad * 2;
+            const left = Math.min(Math.max(0, g.offsetLeft - pad), Math.max(0, roster.clientWidth - w));
+            const top = g.offsetTop - pad;
+            const tx = g.offsetLeft - left, ty = g.offsetTop - top;
+            strip.style.gridTemplateColumns = `repeat(${c}, ${tile}px)`;
+            Object.assign(strip.style, { width: `${w}px`, left: `${left}px`, top: `${top}px` });
+            strip.style.setProperty("--strip-closed",
+                `inset(${ty}px ${Math.max(0, w - tx - g.offsetWidth)}px ${Math.max(0, h - ty - g.offsetHeight)}px ${tx}px round 6px)`);
+        }
+
+        // Keep a strip open across re-renders (token moves, selection) without replaying the roll-out.
+        const open = this._openKind && roster.querySelector(`.roster-strip[data-kind="${this._openKind}"]`);
+        if (open) {
+            this._openStrip(this._openKind, { instant: true });
+            this._closeStripSoon(this._openKind);
+        } else {
+            this._openKind = null;
+        }
+    }
+
+    _bindStrip(group, strip) {
+        const kind = group.dataset.kind;
+        strip.addEventListener("mouseenter", () => this._openStrip(kind));
+        strip.addEventListener("mouseleave", () => this._closeStripSoon(kind));
+        if (group.dataset.bound) return;
+        group.dataset.bound = "1";
+        group.addEventListener("mouseenter", () => this._openStrip(kind));
+        group.addEventListener("mouseleave", () => this._closeStripSoon(kind));
+        group.addEventListener("click", (e) => {
+            e.preventDefault();
+            this._pinnedKind = this._pinnedKind === kind ? null : kind;
+            if (this._pinnedKind) this._openStrip(kind);
+            else this._closeStripSoon(kind, 0);
+        });
+    }
+
+    _openStrip(kind, { instant = false } = {}) {
+        const roster = this.element?.querySelector(".deck-roster");
+        if (!roster) return;
+        clearTimeout(this._stripTimer);
+        for (const strip of roster.querySelectorAll(".roster-strip")) {
+            const isKind = strip.dataset.kind === kind;
+            if (isKind && instant) {
+                strip.classList.add("no-anim");
+                requestAnimationFrame(() => strip.classList.remove("no-anim"));
+            }
+            strip.classList.toggle("open", isKind);
+            roster.querySelector(`.roster-group[data-kind="${strip.dataset.kind}"]`)?.setAttribute("aria-expanded", String(isKind));
+        }
+        this._openKind = kind;
+    }
+
+    _closeStripSoon(kind, delay = 700) {
+        clearTimeout(this._stripTimer);
+        this._stripTimer = setTimeout(() => {
+            const roster = this.element?.querySelector(".deck-roster");
+            const strip = roster?.querySelector(`.roster-strip[data-kind="${kind}"]`);
+            if (!strip) return;
+            const group = roster.querySelector(`.roster-group[data-kind="${kind}"]`);
+            if (this._pinnedKind === kind || this._canvasHoverKind === kind || strip.matches(":hover") || group?.matches(":hover")) return;
+            strip.classList.remove("open");
+            group?.setAttribute("aria-expanded", "false");
+            if (this._openKind === kind) this._openKind = null;
+        }, delay);
+    }
+
+    _relayoutSoon() {
+        cancelAnimationFrame(this._layoutRaf);
+        this._layoutRaf = requestAnimationFrame(() => {
+            if (!this.rendered) return;
+            this._layoutRoster(this.element);
+            this.setPosition({ height: "auto" });
+        });
+    }
+
+    /** Point the execute button at the active action chip (its reason greys it out). */
+    _syncExecute(html, chip) {
+        const btn = html.querySelector(".deck-actions-panel .execute-btn");
+        if (!btn || !chip) return;
+        const reason = chip.dataset.reason;
+        btn.classList.toggle("unavailable", !!reason);
+        if (reason) btn.setAttribute("aria-disabled", "true");
+        else btn.removeAttribute("aria-disabled");
+        btn.dataset.tooltip = reason || `Execute ${chip.dataset.label}`;
     }
 
     /** Point the open deck at another necromancer and run the setup check for them. */
@@ -273,6 +561,8 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         this.necroId = necroId;
         this.actionStates = {};
         this.spiritStates = {};
+        this.selectedId = null;
+        this._openKind = this._pinnedKind = null;
         this._spellcastingChecked = false;
         return this.render({ force: true });
     }
@@ -297,8 +587,21 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             this._checkSpellcasting();
         }
 
-        // Grow with the thrall list; past the viewport cap (CSS max-height) the list scrolls instead.
+        // Fold crowded kinds, then grow with the roster; past the viewport cap (CSS max-height) the window scrolls.
+        this._layoutRoster(html);
         this.setPosition({ height: "auto" });
+        const roster = html.querySelector(".deck-roster");
+        this._rosterObserver?.disconnect();
+        if (roster) {
+            this._rosterWidth = roster.clientWidth;
+            this._rosterObserver = new ResizeObserver(([entry]) => {
+                const w = Math.round(entry.contentRect.width);
+                if (w === Math.round(this._rosterWidth)) return;
+                this._rosterWidth = w;
+                this._relayoutSoon();
+            });
+            this._rosterObserver.observe(roster);
+        }
 
         // 1. Persist window position and width once per instance
         if (!this._boundsListenerBound) {
@@ -352,122 +655,90 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         // 4. Bind all top-bar summon & utility buttons
         bindHeaderSpellButtons(this, html);
 
-        // 5. Per-thrall dropdown & Spirit/Void/Vitality damage toggle buttons
-        html.querySelectorAll(".action-dropdown").forEach(dropdown => {
-            const thrallRow = dropdown.closest(".thrall-row");
-            const thrallId = thrallRow.getAttribute("data-token-id");
-            const toggleGroup = thrallRow.querySelector(".spirit-toggle-group");
-
-            if (this.actionStates[thrallId]) dropdown.value = this.actionStates[thrallId];
-            dropdown.addEventListener("change", (e) => { this.actionStates[thrallId] = e.target.value; });
-
-            const updateToggle = () => {
-                if (!toggleGroup) return;
-                const val = dropdown.value;
-                toggleGroup.style.display = (val === "strike" || val === "charge" || val === "conglomerate-charge") ? "flex" : "none";
-            };
-            dropdown.addEventListener("change", updateToggle);
-            updateToggle();
-
-            if (toggleGroup) {
-                const savedType = this.spiritStates[thrallId] || "bludgeoning";
-                const targetBtn = toggleGroup.querySelector(`[data-type="${savedType}"]`);
-                if (targetBtn) {
-                    toggleGroup.querySelectorAll(".spirit-dmg-btn").forEach(b => {
-                        b.classList.remove("active");
-                        b.style.background = "#222";
-                        b.style.color = "#999";
-                    });
-                    targetBtn.classList.add("active");
-                    targetBtn.style.background = THRALL_DMG_COLORS[savedType] ?? "#555";
-                    targetBtn.style.color = "#fff";
+        // 5. Roster tiles: click selects the summon and controls + pans to its token (Shift+Click adds
+        //    to the token selection); hovering a tile hovers its token
+        html.querySelectorAll(".roster-tile.thrall-row").forEach(tile => {
+            tile.addEventListener("click", (e) => {
+                e.preventDefault();
+                const tokenId = tile.dataset.tokenId;
+                const token = canvas.tokens?.get(tokenId);
+                if (token) {
+                    token.control({ releaseOthers: !e.shiftKey });
+                    canvas.animatePan({ x: token.center.x, y: token.center.y, duration: 250 });
                 }
-            }
+                this._selectSummon(tokenId);
+            });
+            tile.addEventListener("mouseenter", (e) => {
+                const token = canvas.tokens?.get(tile.dataset.tokenId);
+                if (token && token.isVisible && !token.controlled) token._onHoverIn(e);
+            });
+            tile.addEventListener("mouseleave", (e) => {
+                const token = canvas.tokens?.get(tile.dataset.tokenId);
+                if (token && token.isVisible && !token.controlled) token._onHoverOut(e);
+            });
+        });
+
+        // 6. Actions panel: action chips, damage type, Execute, Dismiss
+        html.querySelectorAll(".action-chip").forEach(chip => {
+            chip.addEventListener("click", (e) => {
+                e.preventDefault();
+                if (!this.selectedId) return;
+                this.actionStates[this.selectedId] = chip.dataset.action;
+                html.querySelectorAll(".action-chip").forEach(c => {
+                    c.classList.toggle("active", c === chip);
+                    c.setAttribute("aria-pressed", String(c === chip));
+                });
+                const dmg = html.querySelector(".dmg-toggles");
+                if (dmg) dmg.hidden = chip.dataset.damage !== "true";
+                this._syncExecute(html, chip);
+            });
         });
 
         html.querySelectorAll(".spirit-dmg-btn").forEach(btn => {
             btn.addEventListener("click", (e) => {
                 e.preventDefault();
-                const group = btn.closest(".spirit-toggle-group");
-                const thrallId = btn.closest(".thrall-row").getAttribute("data-token-id");
-                const type = btn.getAttribute("data-type");
-
-                this.spiritStates[thrallId] = type;
-                group.querySelectorAll(".spirit-dmg-btn").forEach(b => {
-                    b.classList.remove("active");
-                    b.style.background = "#222";
-                    b.style.color = "#999";
+                if (!this.selectedId) return;
+                this.spiritStates[this.selectedId] = btn.dataset.type;
+                html.querySelectorAll(".spirit-dmg-btn").forEach(b => {
+                    b.classList.toggle("active", b === btn);
+                    b.setAttribute("aria-pressed", String(b === btn));
                 });
-                btn.classList.add("active");
-                btn.style.background = THRALL_DMG_COLORS[type] ?? "#555";
-                btn.style.color = "#fff";
             });
         });
 
-        // 6. Per-thrall Execute button router
-        html.querySelectorAll(".execute-btn").forEach(btn => {
-            btn.addEventListener("click", async (e) => {
-                e.preventDefault();
-                const row = e.currentTarget.closest(".thrall-row");
-                const tokenId = row.dataset.tokenId;
-                if (BUSY_THRALLS.has(tokenId)) return;
-                const action = row.querySelector(".action-dropdown").value;
-                const actor = game.actors.get(this.necroId) || game.user.character;
+        html.querySelector(".deck-actions-panel .execute-btn")?.addEventListener("click", async (e) => {
+            e.preventDefault();
+            const button = e.currentTarget;
+            const tokenId = this.selectedId;
+            if (button.getAttribute("aria-disabled") === "true" || !tokenId || BUSY_THRALLS.has(tokenId)) return;
+            const action = html.querySelector(".action-chip.active")?.dataset.action ?? "strike";
+            const actor = game.actors.get(this.necroId) || game.user.character;
 
-                if (!actor || !canvas.scene) return notify("error", "Execution Failed: Necromancer or Canvas not found.");
-                const tokenDoc = canvas.scene.tokens.get(tokenId);
-                if (!tokenDoc) return notify("error", "Execution Failed: Thrall token not found on the canvas.");
-                if (!tokenDoc.actor?.isOwner) return notifyForce("warn", "You don't own this thrall. Ask the GM to give you ownership.");
+            if (!actor || !canvas.scene) return notify("error", "Execution Failed: Necromancer or Canvas not found.");
+            const tokenDoc = canvas.scene.tokens.get(tokenId);
+            if (!tokenDoc) return notify("error", "Execution Failed: Thrall token not found on the canvas.");
+            if (!tokenDoc.actor?.isOwner) return notifyForce("warn", "You don't own this thrall. Ask the GM to give you ownership.");
 
-                const handler = THRALL_ACTIONS[action];
-                if (!handler) return;
-                const button = e.currentTarget;
-                BUSY_THRALLS.add(tokenId);
-                button.disabled = true;
-                try {
-                    await guardAction(() => handler({ deck: this, actor, tokenDoc, tokenId, event: e }));
-                } finally {
-                    BUSY_THRALLS.delete(tokenId);
-                    if (button.isConnected) button.disabled = false;
-                }
-            });
+            const handler = THRALL_ACTIONS[action];
+            if (!handler) return;
+            BUSY_THRALLS.add(tokenId);
+            button.disabled = true;
+            try {
+                await guardAction(() => handler({ deck: this, actor, tokenDoc, tokenId, event: e }));
+            } finally {
+                BUSY_THRALLS.delete(tokenId);
+                if (button.isConnected) button.disabled = false;
+            }
         });
 
-        // 7. Per-thrall Dismiss, Click-to-Pan, and Hover Sync
-        html.querySelectorAll(".kill-btn").forEach(killBtn => {
-            killBtn.addEventListener("click", async (e) => {
-                e.preventDefault();
-                const tokenId = e.currentTarget.closest(".thrall-row")?.dataset?.tokenId;
-                const tokenDoc = canvas.scene?.tokens?.get(tokenId);
-                if (tokenDoc) {
-                    await executeDelete(tokenDoc.id);
-                    notify("info", `Dismissed ${tokenDoc.name}.`);
-                }
-            });
-        });
-
-        html.querySelectorAll(".thrall-top").forEach(top => {
-            top.addEventListener("click", (e) => {
-                e.preventDefault();
-                const tokenId = e.currentTarget.closest(".thrall-row")?.dataset?.tokenId;
-                if (!tokenId || !canvas.scene) return;
-                const token = canvas.tokens.get(tokenId);
-                if (token) {
-                    token.control({ releaseOthers: !e.shiftKey });
-                    canvas.animatePan({ x: token.center.x, y: token.center.y, duration: 250 });
-                }
-            });
-        });
-
-        html.querySelectorAll(".thrall-row").forEach(row => {
-            row.addEventListener("mouseenter", (e) => {
-                const token = canvas.tokens?.get(row.dataset.tokenId);
-                if (token && token.isVisible && !token.controlled) token._onHoverIn(e);
-            });
-            row.addEventListener("mouseleave", (e) => {
-                const token = canvas.tokens?.get(row.dataset.tokenId);
-                if (token && token.isVisible && !token.controlled) token._onHoverOut(e);
-            });
+        // 7. Dismiss the selected summon
+        html.querySelector(".deck-actions-panel .kill-btn")?.addEventListener("click", async (e) => {
+            e.preventDefault();
+            const tokenDoc = this.selectedId && canvas.scene?.tokens?.get(this.selectedId);
+            if (tokenDoc) {
+                await executeDelete(tokenDoc.id);
+                notify("info", `Dismissed ${tokenDoc.name}.`);
+            }
         });
 
         // 8. Dismiss All Thralls & Dismiss All Effects footer buttons

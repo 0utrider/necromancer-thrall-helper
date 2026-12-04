@@ -83,51 +83,70 @@
         :where(.necro-thrall) .flavor-grave { border-left: 5px solid #4b5563 !important; }
 
 
-        /* Thrall Roster List */
-        :where(.necro-thrall) .active-thralls-list { 
-            display: grid; 
-            grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); 
-            align-content: start;
-            gap: 10px; 
-            flex: 1; 
-            overflow-y: auto; 
-            overflow-x: hidden; 
-            padding-right: 6px; 
-            border: 1px solid #222; 
-            background: rgba(0,0,0,0.2); 
-            border-radius: 4px; 
-            padding: 10px; 
-        }
-        :where(.necro-thrall) .empty-state { grid-column: 1 / -1; text-align: center; color: #777; font-style: italic; margin: 20px 0; font-size: 1.1em; }
-        
-        /* Thrall Card Layout */
-        :where(.necro-thrall) .thrall-row { background: rgba(0, 0, 0, 0.6); border: 1px solid #333; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.3); transition: all 0.15s ease; }
-        :where(.necro-thrall) .thrall-row.canvas-hover { box-shadow: 0 0 12px 2px rgba(239, 68, 68, 0.8) !important; border-color: #ef4444 !important; background: rgba(239, 68, 68, 0.15) !important; }
+        /* Roster: one portrait tile per summon. Same-kind tiles fold into a group tile when the roster
+           passes its row budget; the group's strip rolls out from the tile (see _layoutRoster). */
+        :where(.necro-thrall) .deck-roster { position: relative; flex-shrink: 0; }
+        :where(.necro-thrall) .roster-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; }
+        :where(.necro-thrall) .empty-state { text-align: center; color: #777; font-style: italic; margin: 12px 0; font-size: 1.05em; }
+        :where(.necro-thrall) .roster-tile { position: relative; display: block; box-sizing: border-box; aspect-ratio: 1 / 1; width: auto; height: auto; min-width: 0; min-height: 0; margin: 0; padding: 0; overflow: hidden; cursor: pointer; border-radius: 6px; border: 2px solid #3f3f46; background: #111; box-shadow: 0 2px 4px rgba(0,0,0,0.4); transition: box-shadow 0.12s ease, border-color 0.12s ease; }
+        :where(.necro-thrall) .roster-tile[hidden] { display: none; }
+        :where(.necro-thrall) .roster-tile .tile-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border: none; margin: 0; }
+        :where(.necro-thrall) .roster-tile::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.55) 45%, rgba(0,0,0,0.3) 100%); pointer-events: none; }
+        :where(.necro-thrall) .roster-tile .tile-name { position: absolute; z-index: 1; left: 3px; right: 3px; bottom: 3px; color: #fff; font-size: 0.72em; font-weight: bold; line-height: 1.1; text-align: center; text-shadow: 0 1px 2px #000; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+        :where(.necro-thrall) .roster-tile .tile-dist { position: absolute; z-index: 1; top: 2px; right: 3px; font-size: 0.68em; font-weight: bold; line-height: 1.2; text-shadow: 0 1px 2px #000; }
+        :where(.necro-thrall) .roster-tile .tile-count { position: absolute; z-index: 1; top: 2px; right: 2px; min-width: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #6d28d9; color: #fff; font-size: 0.72em; font-weight: bold; line-height: 16px; text-align: center; }
+        :where(.necro-thrall) .roster-tile.in-range .tile-dist { color: #4ade80; }
+        :where(.necro-thrall) .roster-tile.out-mid { border-style: dashed; border-color: #92400e; }
+        :where(.necro-thrall) .roster-tile.out-mid .tile-dist { color: #facc15; }
+        :where(.necro-thrall) .roster-tile.out-far { border-style: dashed; border-color: #7f1d1d; }
+        :where(.necro-thrall) .roster-tile.out-far .tile-dist { color: #f87171; }
+        :where(.necro-thrall) .roster-tile:hover { border-color: #a1a1aa; }
+        :where(.necro-thrall) .roster-group { box-shadow: 3px 3px 0 -1px #27272a, 3px 3px 0 0 #52525b; }
+        :where(.necro-thrall) .roster-tile.selected, :where(.necro-thrall) .roster-group.has-selected { border-style: solid; border-color: #c4b5fd; box-shadow: 0 0 0 1px #c4b5fd; }
+        :where(.necro-thrall) .roster-tile.canvas-hover, :where(.necro-thrall) .roster-tile.highlight { box-shadow: 0 0 0 2px #facc15, 0 0 10px rgba(250, 204, 21, 0.6); }
+        :where(.necro-thrall) .roster-strip { position: absolute; z-index: 20; display: grid; gap: 6px; padding: 6px; box-sizing: border-box; background: #0f0d14; border: 1px solid #7c3aed; border-radius: 8px; box-shadow: 0 10px 24px rgba(0,0,0,0.6); clip-path: var(--strip-closed); opacity: 0; pointer-events: none; transition: clip-path 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.13s ease; }
+        :where(.necro-thrall) .roster-strip.open { clip-path: inset(0 round 8px); opacity: 1; pointer-events: auto; }
+        :where(.necro-thrall) .roster-strip.no-anim { transition: none; }
+        @media (prefers-reduced-motion: reduce) { :where(.necro-thrall) .roster-strip { transition: none; } }
 
-      :where(.necro-thrall) .thrall-top { display: flex; gap: 12px; align-items: center; cursor: pointer; padding: 2px; border-radius: 4px; transition: background 0.15s ease; }
-        :where(.necro-thrall) .thrall-top:hover { background: rgba(255, 255, 255, 0.06); }
-        :where(.necro-thrall) .thrall-portrait { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; border: 1px solid #111; background: #000; box-shadow: 0 0 4px rgba(0,0,0,0.8); }
-        :where(.necro-thrall) .thrall-info { flex: 1; display: flex; flex-direction: column; gap: 4px; }
-        :where(.necro-thrall) .thrall-name { font-weight: bold; color: #fff; font-size: 1.15em; line-height: 1; }
-        :where(.necro-thrall) .proximity-tracker { display: flex; gap: 4px; font-size: 0.85em; font-weight: bold; flex-wrap: wrap; }
+        /* Shared actions panel: follows the selected summon */
+        :where(.necro-thrall) .deck-actions-panel { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid #3b3350; border-radius: 6px; background: rgba(0,0,0,0.45); }
+        :where(.necro-thrall) .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+        :where(.necro-thrall) .panel-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        :where(.necro-thrall) .panel-name { font-weight: bold; color: #fff; font-size: 1.1em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        :where(.necro-thrall) .panel-name.muted { color: #888; font-weight: normal; }
+        :where(.necro-thrall) .panel-sub { font-size: 0.85em; color: #aaa; }
+        :where(.necro-thrall) .proximity-tracker { display: flex; gap: 4px; font-size: 0.8em; font-weight: bold; flex: none; }
         :where(.necro-thrall) .prox-badge { padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,0.6); border: 1px solid; display: flex; align-items: center; gap: 4px; }
         :where(.necro-thrall) .prox-badge.enemy { color: #ef4444; border-color: #7f1d1d; }
         :where(.necro-thrall) .prox-badge.friendly { color: #3b82f6; border-color: #1e3a8a; }
         :where(.necro-thrall) .prox-badge.dist.in-range { color: #4ade80; border-color: #14532d; }
-        :where(.necro-thrall) .prox-badge.dist.out-mid { color: #facc15; border-color: #713f12; }
-        :where(.necro-thrall) .prox-badge.dist.out-far { color: #f87171; border-color: #7f1d1d; }
-
-        /* Action Stack */
-        :where(.necro-thrall) .thrall-actions-stack { display: flex; flex-direction: column; gap: 6px; }
-        :where(.necro-thrall) .thrall-actions-stack select { height: 32px; margin: 0; padding: 0 6px; background: rgba(0,0,0,0.8); color: #fff; border: 1px solid #555; border-radius: 4px; font-size: 1.05em; width: 100%; cursor: pointer; }
-        :where(.necro-thrall) .thrall-actions-stack select optgroup { background: #111; color: #a855f7; font-weight: bold; }
-        :where(.necro-thrall) .thrall-actions-stack select option { background: #1a1c23; color: #eee; font-weight: normal; }
+        :where(.necro-thrall) .prox-badge.dist.out-mid { color: #facc15; border-color: #713f12; border-style: dashed; }
+        :where(.necro-thrall) .prox-badge.dist.out-far { color: #f87171; border-color: #7f1d1d; border-style: dashed; }
+        :where(.necro-thrall) .action-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+        :where(.necro-thrall) .action-chip { display: flex; align-items: center; gap: 6px; box-sizing: border-box; min-height: 30px; height: auto; margin: 0; padding: 3px 6px 3px 8px; border-radius: 4px; border: 1px solid #444; background: rgba(0,0,0,0.5); color: #eee; font-size: 0.92em; font-weight: bold; text-align: left; line-height: 1.1; cursor: pointer; }
+        :where(.necro-thrall) .action-chip .chip-label { flex: 1; min-width: 0; }
+        :where(.necro-thrall) .action-chip:hover { border-color: #777; background: rgba(255,255,255,0.08); }
+        :where(.necro-thrall) .action-chip.active { background: #4c1d95; border-color: #a78bfa; color: #fff; }
+        :where(.necro-thrall) .action-chip.unavailable { color: #777; background: rgba(0,0,0,0.3); border-color: #2e2a38; cursor: help; }
+        :where(.necro-thrall) .action-chip.unavailable.active { background: #2e1065; border-color: #6d28d9; color: #a1a1aa; }
+        :where(.necro-thrall) .chip-badge { flex: none; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.68em; }
+        :where(.necro-thrall) .chip-badge.badge-fp { background: #4c1d95; color: #ddd6fe; }
+        :where(.necro-thrall) .chip-badge.badge-range { background: #78350f; color: #fde68a; }
+        :where(.necro-thrall) .chip-badge.badge-used { background: #14532d; color: #bbf7d0; }
+        :where(.necro-thrall) .chip-badge.badge-other { background: #7f1d1d; color: #fecaca; }
+        :where(.necro-thrall) .dmg-toggles { display: flex; justify-content: center; gap: 6px; }
+        :where(.necro-thrall) .dmg-toggles[hidden] { display: none; }
+        :where(.necro-thrall) .spirit-dmg-btn { flex: none; width: 36px; height: 30px; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 4px; border: 1px solid #3f3f46; background: rgba(0,0,0,0.5); color: var(--dmg); opacity: 0.55; font-size: 1.05em; cursor: pointer; }
+        :where(.necro-thrall) .spirit-dmg-btn:hover { opacity: 0.85; }
+        :where(.necro-thrall) .spirit-dmg-btn.active { opacity: 1; border-color: var(--dmg); background: color-mix(in srgb, var(--dmg) 18%, transparent); box-shadow: 0 0 6px color-mix(in srgb, var(--dmg) 40%, transparent); }
         :where(.necro-thrall) .thrall-btn-row { display: flex; gap: 6px; }
         :where(.necro-thrall) .thrall-btn-row button { flex: 1; height: 32px; margin: 0 !important; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 4px; border: 1px solid; color: #fff; font-size: 1em; font-weight: bold; gap: 6px; }
-        :where(.necro-thrall) .thrall-btn-row .execute-btn { background: #4c1d95; border-color: #7c3aed; color: #fff; }
+        :where(.necro-thrall) .thrall-btn-row .execute-btn { flex: 2; background: #4c1d95; border-color: #7c3aed; color: #fff; }
         :where(.necro-thrall) .thrall-btn-row .execute-btn:hover { background: #4c1d95; border-color: #7c3aed; filter: brightness(1.2); }
         :where(.necro-thrall) .thrall-btn-row .kill-btn { background: #7f1d1d; border-color: #450a0a; }
         :where(.necro-thrall) .thrall-btn-row .kill-btn:hover { background: #ef4444; border-color: #dc2626; }
+        :where(.necro-thrall) .thrall-btn-row button.unavailable, :where(.necro-thrall) .thrall-btn-row button.unavailable:hover { background: #27272a; border-color: #3f3f46; color: #888; filter: none; cursor: not-allowed; }
     </style>
 
     <header>
@@ -207,106 +226,78 @@
     <button type="button" class="dismiss-gore-btn flavor-blood" style="width: 100%; flex-shrink: 0;"><i class="fas fa-ban"></i> Dismiss Gore Field</button>
     {{/if}}
 
-    <!-- Scrollable Roster (Grid Managed) -->
-    <section class="active-thralls-list">
+    <!-- Roster: a portrait tile per summon; crowded kinds fold into a group tile (ThrallCommandDeck#_layoutRoster) -->
+    <section class="deck-roster">
         {{#if activeThralls.length}}
-            {{#each activeThralls}}
-                <div class="thrall-row" data-token-id="{{this.id}}">
-                    <div class="thrall-top" title="Click to select and pan to {{this.name}} (Shift+Click to multi-select)">
-                        <img src="{{this.img}}" alt="{{this.name}}" class="thrall-portrait">
-                        <div class="thrall-info">
-                            <span class="thrall-name">{{this.name}}</span>
-                            <div class="proximity-tracker">
-                                <span class="prox-badge enemy" title="Enemies within 10ft"><i class="fas fa-biohazard"></i> {{this.nearbyEnemies}}</span>
-                                <span class="prox-badge friendly" title="Allies within 10ft"><i class="fas fa-shield-alt"></i> {{this.nearbyFriendlies}}</span>
-                                {{#if this.hasMasterDist}}
-                                <span class="prox-badge dist {{this.distClass}}" title="Distance from {{../actorName}}"><i class="fas fa-ruler-combined"></i> {{this.distToMaster}}ft</span>
-                                {{/if}}
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Action Stack -->
-                    <div class="thrall-actions-stack">
-                        {{#if this.isTendril}}
-                        <p class="tendril-note" data-tooltip="Bloody Tendrils are stationary thralls: they can be commanded to Strike ({{this.tendrilReachFt}} ft reach) but can't move or Charge. An enemy that ends its turn within 10 feet takes the tendril's lash (basic Reflex save)." style="margin: 0; padding: 4px 8px; border: 1px solid #555; border-radius: 4px; background: rgba(0,0,0,0.5); color: #ccc; font-size: 0.85em; text-align: center; cursor: help;"><i class="fas fa-anchor"></i> Stationary: no Charge</p>
-                        {{/if}}
-                        <select class="action-dropdown" name="action">
-                            <optgroup label="Basic Commands">
-                                <option value="strike">Strike</option>
-                                {{#if this.isTendril}}
-                                {{else if this.isConglomerate}}
-                                    <option value="conglomerate-charge">Conglomerate Charge</option>
-                                {{else}}
-                                    <option value="charge">Charge</option>
-                                {{/if}}
-                            </optgroup>
-
-                            <optgroup label="Grave Spells (1 FP)">
-                                {{#if ../hasNecroticBomb}}<option value="explode">Necrotic Bomb</option>{{/if}}
-                                {{#if ../hasBonyBarrage}}<option value="bony-barrage">Bony Barrage{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                                {{#if ../hasBoneSpear}}<option value="bone-spear">Bone Spear</option>{{/if}}
-                                {{#if ../hasBlossomingGore}}<option value="blossoming-gore">Blossoming Gore{{#unless this.within60ft}} [>60ft]{{/unless}}</option>{{/if}}
-                                {{#if ../hasFleshTsunami}}<option value="flesh-tsunami">Flesh Tsunami{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                                {{#if ../hasZombieHorde}}<option value="zombie-horde">Zombie Horde{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                                {{#if ../hasCalcification}}<option value="calcification">Calcification{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                                {{#if ../hasTemporaryPossession}}<option value="temporary-possession">Temporary Possession{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                                {{#if ../hasDeathlyScream}}<option value="deathly-scream">Deathly Scream{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                                {{#if ../hasLifeTap}}<option value="life-tap">Life Tap</option>{{/if}}
-                                {{#if ../hasBloodInfusion}}<option value="blood-infusion">Blood Infusion</option>{{/if}}
-                                {{#if ../hasDeadWeight}}<option value="dead-weight">Dead Weight</option>{{/if}}
-                                {{#if ../hasMuscleBarrier}}<option value="muscle-barrier">Muscle Barrier{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                                {{#if ../hasSongOfTheSoul}}<option value="song-of-the-soul">Song of the Soul{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                                {{#if ../hasBindHeroicSpirit}}<option value="bind-heroic-spirit">Bind Heroic Spirit{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                                {{#if ../hasReanimateFoe}}<option value="reanimate-foe">Reanimate Foe{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                            </optgroup>
-
-                            <optgroup label="Sacrifice & Utility">
-                                {{#if ../hasBoneBurst}}<option value="bone-burst">Bone Burst{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                                {{#if ../hasAmalgamate}}<option value="amalgamate">Amalgamate{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                                {{#if ../hasPuppeteer}}<option value="consume-thrall" {{#if ../consumeDisabled}}disabled{{/if}}>{{../consumeText}}{{#unless this.within30ft}} [>30ft]{{/unless}}</option>{{/if}}
-                            </optgroup>
-                        </select>
-                        
-                        <div class="spirit-toggle-group" style="display: none; justify-content: center; gap: 6px; margin-top: 6px;">
-    <!-- Physical Types -->
-    <button class="spirit-dmg-btn active" data-type="bludgeoning" style="background: #555; color: #fff; border: 1px solid #222; width: 36px; height: 32px; padding: 0; border-radius: 4px; font-size: 1.1em;" title="Bludgeoning">
-        <i class="fas fa-hammer"></i>
-    </button>
-    <button class="spirit-dmg-btn" data-type="piercing" style="background: #222; color: #999; border: 1px solid #222; width: 36px; height: 32px; padding: 0; border-radius: 4px; font-size: 1.1em;" title="Piercing">
-        <i class="fas fa-location-arrow"></i>
-    </button>
-    <button class="spirit-dmg-btn" data-type="slashing" style="background: #222; color: #999; border: 1px solid #222; width: 36px; height: 32px; padding: 0; border-radius: 4px; font-size: 1.1em;" title="Slashing">
-        <i class="fas fa-sword"></i>
-    </button>
-    
-    <!-- Magical Types (Requires Fascination) - Note the ../ scope! -->
-    {{#if ../hasSpiritFascination}}
-    <button class="spirit-dmg-btn" data-type="spirit" style="background: #222; color: #999; border: 1px solid #222; width: 36px; height: 32px; padding: 0; border-radius: 4px; font-size: 1.1em;" title="Spirit">
-        <i class="fas fa-ghost"></i>
-    </button>
-    <button type="button" class="spirit-dmg-btn" data-type="void" style="background: #222; color: #999; border: 1px solid #222; width: 36px; height: 32px; padding: 0; border-radius: 4px; font-size: 1.1em;" title="Void (Spirit Fascination)">
-        <i class="fas fa-skull"></i>
-    </button>
-    {{/if}}
-    {{#if ../hasThrallVitality}}
-    <button type="button" class="spirit-dmg-btn" data-type="vitality" style="background: #222; color: #999; border: 1px solid #222; width: 36px; height: 32px; padding: 0; border-radius: 4px; font-size: 1.1em;" title="Vitality (Mastery of Life and Death)">
-        <i class="fas fa-heart-pulse"></i>
-    </button>
-    {{/if}}
-</div>
-                        
-                        <div class="thrall-btn-row">
-                            <button type="button" class="execute-btn" title="Execute Action"><i class="fas fa-play"></i> Execute</button>
-                            <button type="button" class="kill-btn" title="Dismiss Thrall"><i class="fas fa-skull"></i> Dismiss</button>
-                        </div>
-                    </div>
-                </div>
+        <div class="roster-tiles">
+            {{#each rosterKinds}}
+            {{#if this.canGroup}}
+            <button type="button" class="roster-tile roster-group {{#if this.hasSelected}}has-selected{{/if}}" data-kind="{{this.key}}" data-count="{{this.count}}" data-tendril="{{this.isTendril}}" data-order="{{this.order}}" data-tooltip="{{this.tooltip}}" aria-label="{{this.tooltip}}" aria-expanded="false" hidden>
+                <img class="tile-img" src="{{this.img}}" alt="">
+                <span class="tile-count">&times;{{this.count}}</span>
+                <span class="tile-name">{{this.label}}</span>
+            </button>
+            {{/if}}
+            {{#each this.members}}
+            <button type="button" class="roster-tile thrall-row {{this.distClass}} {{#if this.selected}}selected{{/if}}" data-token-id="{{this.id}}" data-kind="{{../key}}" data-order="{{this.order}}" data-tooltip="{{this.tooltip}}" aria-label="{{this.tooltip}}">
+                <img class="tile-img" src="{{this.img}}" alt="">
+                {{#if this.hasMasterDist}}<span class="tile-dist">{{this.distToMaster}}ft</span>{{/if}}
+                <span class="tile-name">{{this.name}}</span>
+            </button>
             {{/each}}
+            {{/each}}
+        </div>
         {{else}}
-            <p class="empty-state">No thralls active on this battlefield.</p>
+        <p class="empty-state">No thralls active on this battlefield.</p>
         {{/if}}
     </section>
+
+    {{#if activeThralls.length}}
+    <!-- One actions panel for the selected summon -->
+    <section class="deck-actions-panel">
+        <div class="panel-head">
+            {{#if selected}}
+            <div class="panel-title">
+                <span class="panel-name" title="{{selected.name}}">{{selected.name}}</span>
+                {{#if selected.sub}}<span class="panel-sub">{{selected.sub}}</span>{{/if}}
+            </div>
+            <div class="proximity-tracker">
+                <span class="prox-badge enemy" data-tooltip="Enemies within 10ft"><i class="fas fa-biohazard"></i> {{selected.nearbyEnemies}}</span>
+                <span class="prox-badge friendly" data-tooltip="Allies within 10ft"><i class="fas fa-shield-alt"></i> {{selected.nearbyFriendlies}}</span>
+                {{#if selected.hasMasterDist}}
+                <span class="prox-badge dist {{selected.distClass}}" data-tooltip="Distance from {{actorName}}"><i class="fas fa-ruler-combined"></i> {{selected.distToMaster}}ft</span>
+                {{/if}}
+            </div>
+            {{else}}
+            <span class="panel-name muted">No summon selected</span>
+            {{/if}}
+        </div>
+
+        {{#if selected.isTendril}}
+        <p class="tendril-note" data-tooltip="Bloody Tendrils are stationary thralls: they can be commanded to Strike ({{selected.tendrilReachFt}} ft reach) but can't move or Charge. An enemy that ends its turn within 10 feet takes the tendril's lash (basic Reflex save)." style="margin: 0; padding: 4px 8px; border: 1px solid #555; border-radius: 4px; background: rgba(0,0,0,0.5); color: #ccc; font-size: 0.85em; text-align: center; cursor: help;"><i class="fas fa-anchor"></i> Stationary: no Charge</p>
+        {{/if}}
+
+        <div class="action-chips">
+            {{#each panelActions}}
+            <button type="button" class="action-chip {{#if this.active}}active{{/if}} {{#if this.reason}}unavailable{{/if}}" data-action="{{this.id}}" data-label="{{this.label}}" data-reason="{{this.reason}}" data-damage="{{this.usesDamage}}" aria-pressed="{{#if this.active}}true{{else}}false{{/if}}" {{#if this.reason}}aria-disabled="true" data-tooltip="{{this.reason}}"{{/if}}>
+                <span class="chip-label">{{this.label}}</span>
+                {{#if this.badge}}<span class="chip-badge badge-{{this.badge}}"><i class="fas {{this.badgeIcon}}"></i></span>{{/if}}
+            </button>
+            {{/each}}
+        </div>
+
+        <div class="dmg-toggles" {{#unless showDamage}}hidden{{/unless}}>
+            {{#each damageTypes}}
+            <button type="button" class="spirit-dmg-btn {{#if this.active}}active{{/if}}" data-type="{{this.type}}" style="--dmg: {{this.color}};" data-tooltip="{{this.label}}" aria-label="{{this.label}}" aria-pressed="{{#if this.active}}true{{else}}false{{/if}}"><i class="fas fa-{{this.icon}}"></i></button>
+            {{/each}}
+        </div>
+
+        <div class="thrall-btn-row">
+            <button type="button" class="execute-btn {{#if execReason}}unavailable{{/if}}" {{#if execReason}}aria-disabled="true" data-tooltip="{{execReason}}"{{else}}data-tooltip="Execute {{execLabel}}"{{/if}}><i class="fas fa-play"></i> Execute</button>
+            <button type="button" class="kill-btn {{#unless selected}}unavailable{{/unless}}" {{#if selected}}data-tooltip="Dismiss {{selected.name}}"{{else}}aria-disabled="true" data-tooltip="{{noSelectionReason}}"{{/if}}><i class="fas fa-skull"></i> Dismiss</button>
+        </div>
+    </section>
+    {{/if}}
 
     <!-- Footer Grid for Summons -->
     <div class="footer-grid">
