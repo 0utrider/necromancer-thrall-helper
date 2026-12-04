@@ -58,6 +58,8 @@
         :where(.necro-thrall) .deck-spell-btn.unavailable { color: #777; background: rgba(0,0,0,0.3); border-color: #2e2a38; cursor: help; }
         :where(.necro-thrall) .deck-spell-btn.unavailable > i { color: #666; }
         :where(.necro-thrall) .deck-spell-btn .chip-badge i { width: auto; color: inherit; }
+        :where(.necro-thrall) .deck-spell-btn:has(.chip-badge) > i { display: none; }
+        :where(.necro-thrall) .deck-spell-btn .chip-badge { order: -1; width: 14px; height: 14px; font-size: 0.6em; }
 
         /* Footer: its own strip, no header */
         :where(.necro-thrall) .deck-footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; flex-shrink: 0; margin-top: 2px; padding: 8px; border-top: 1px solid #3f3f46; border-radius: 0 0 6px 6px; background: rgba(0,0,0,0.35); }
