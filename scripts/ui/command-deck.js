@@ -812,7 +812,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             e.preventDefault();
             const tokenDoc = this.selectedId && canvas.scene?.tokens?.get(this.selectedId);
             if (tokenDoc) {
-                await executeDelete(tokenDoc.id);
+                await executeDelete(tokenDoc.id, undefined, { dismiss: true });
                 notify("info", `Dismissed ${tokenDoc.name}.`);
             }
         });

@@ -586,8 +586,9 @@ Hooks.on("preCreateToken", (tokenDoc) => {
     tokenDoc.updateSource({ delta: { name: baseName } });
 });
 
-Hooks.on("preDeleteToken", (tokenDoc, _options, userId) => {
-    if (game.user.id !== userId) return;
+Hooks.on("preDeleteToken", (tokenDoc, options, userId) => {
+    // A dismissal (Dismiss, Dismiss All Thralls) removes it; only a sacrifice costs it 20 HP instead.
+    if (game.user.id !== userId || options.necroDismiss) return;
     const isPerfected = tokenDoc.getFlag("necromancer-thrall-helper", "isPerfectedThrall") || (tokenDoc.getFlag("necromancer-thrall-helper", "baseName") ?? tokenDoc.name).includes("Perfected");
     if (isPerfected) {
         const hp = tokenDoc.actor?.system?.attributes?.hp?.value || 0;
@@ -1702,7 +1703,7 @@ Hooks.on("preDeleteToken", (tokenDoc, options) => {
         const ids = combatants.map(c => c.id);
         game.combat.deleteEmbeddedDocuments("Combatant", ids).then(() => {
             setTimeout(async () => {
-                await tokenDoc.delete({ necroSafeDeleteFinished: true });
+                await tokenDoc.delete({ necroSafeDeleteFinished: true, necroDismiss: !!options.necroDismiss });
             }, 100);
         }).catch(err => {
             console.error("Necromancer Helper | Safe-Delete Interceptor failed:", err);
