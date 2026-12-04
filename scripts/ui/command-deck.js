@@ -484,9 +484,12 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         groups.forEach(g => { g.hidden = true; });
         if (!groups.length) return;
 
-        const gap = 6;
-        const cols = Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length);
-        const tile = grid.querySelector(".thrall-row")?.offsetWidth || 58;
+        // Strip cells copy the grid's own (fractional) column width and gap, so they line up with it.
+        const gridStyle = getComputedStyle(grid);
+        const gap = parseFloat(gridStyle.columnGap) || 6;
+        const tracks = gridStyle.gridTemplateColumns.split(" ").filter(Boolean);
+        const cols = Math.max(1, tracks.length);
+        const tile = parseFloat(tracks[0]) || grid.querySelector(".thrall-row")?.offsetWidth || 58;
         const rows = Math.min(4, Math.max(2, Math.floor((window.innerHeight * 0.35) / (tile + gap))));
         const count = g => Number(g.dataset.count);
         let tiles = grid.querySelectorAll(".thrall-row").length;
@@ -507,10 +510,15 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             this._bindStrip(g, strip);
             return [g, strip];
         });
-        // Place strips once every fold is done: folding moves the group tiles.
+        // Place strips once every fold is done: folding moves the group tiles, and the shorter roster can
+        // drop the deck's scrollbar, which widens the columns. Measure them again for the strip cells.
+        const finalTracks = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean);
+        const cell = parseFloat(finalTracks[0]) || tile;
+        const finalCols = Math.max(1, finalTracks.length);
         for (const [g, strip] of strips) {
             // The open strip covers the group tile, so a copy of it sits in the strip at the same spot as
             // the pin toggle (+1 cell).
+            const tile = cell, cols = finalCols;
             const n = strip.children.length + 1, c = Math.min(n, cols), r = Math.ceil(n / c), pad = 7;
             const w = c * tile + (c - 1) * gap + pad * 2, h = r * tile + (r - 1) * gap + pad * 2;
             // The strip's padding may stick out past the roster edge, so its cells line up with the grid.

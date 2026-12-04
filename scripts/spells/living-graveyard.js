@@ -128,8 +128,9 @@ export function bindLivingGraveyardButtons(deck, html) {
     if ($graveyardBtn.length > 0) {
         if (activeGraveyard) {
             $graveyardBtn.replaceWith(`
-                <button type="button" class="dismiss-graveyard-btn" data-token-id="${activeGraveyard.id}" style="width: 100%; margin-top: 5px; background: #4b5563; color: #f87171; border: 1px solid #dc2626; padding: 6px; font-weight: bold;">
-                    <i class="fas fa-times-circle"></i> Dismiss Living Graveyard
+                <button type="button" class="deck-spell-btn dismiss-graveyard-btn" data-token-id="${activeGraveyard.id}" data-tooltip="Dismiss the Living Graveyard.">
+                    <i class="fas fa-times-circle"></i>
+                    <span class="spell-label">Dismiss</span>
                 </button>
             `);
 
