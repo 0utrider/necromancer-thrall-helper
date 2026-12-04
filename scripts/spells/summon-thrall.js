@@ -158,7 +158,7 @@ export function bindSummonThrallButtons(deck, html) {
                                     }
                                     await createNecroCard({
                                         speaker: ChatMessage.getSpeaker({ actor }),
-                                        content: `<p><strong>Thrall Proliferation!</strong> <b>${actor.name}</b> twists the magic to spawn an additional thrall this round.</p>`
+                                        content: `<p><strong>Thrall Proliferation!</strong><br><b>${actor.name}</b> twists the magic to spawn an additional thrall this round.</p>`
                                     });
                                 }
 
