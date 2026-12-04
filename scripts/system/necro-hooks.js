@@ -48,6 +48,8 @@ Hooks.once("ready", async () => {
             if (msg) await msg.setFlag("necromancer-thrall-helper", "reactionUsed", data.label);
         }
         if (data.action === "purgeMapGraphics") {
+            // One GM deletes; a second connected GM would race it and log "does not exist".
+            if (!game.users.activeGM?.isSelf) return;
             const scene = game.scenes.get(data.sceneId);
             if (!scene) return;
             if (data.regionIds?.length) await scene.deleteEmbeddedDocuments("Region", data.regionIds.filter(id => scene.regions.has(id))).catch(() => {});
