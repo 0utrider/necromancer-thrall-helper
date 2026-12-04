@@ -434,7 +434,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             ] },
             { title: "Empower", color: "#f0abfc", buttons: [
                 c.hasPerfectedThrall && spellBtn("Perfected Thrall", "conjure-perfected-btn", "fa-crown", { spell: "Perfected Thrall", focus: true }),
-                c.hasConglomerateOfLimbs && spellBtn("Conglomerate", "conjure-conglom-btn", "fa-hand-paper", { spell: "Conglomerate of Limbs", tip: "Conglomerate of Limbs", focus: true })
+                c.hasConglomerateOfLimbs && spellBtn("Conglom\u00ADerate", "conjure-conglom-btn", "fa-hand-paper", { spell: "Conglomerate of Limbs", tip: "Conglomerate of Limbs", focus: true })
             ] },
             { title: "Zones & hazards", color: "#fb7185", buttons: [
                 c.hasBloodyTendrils && spellBtn(`Bloody Tendrils (${c.tendrilCount})`, "conjure-tendrils-btn", "fa-biohazard", { spell: "Bloody Tendrils", focus: true }),
