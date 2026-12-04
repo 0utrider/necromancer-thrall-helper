@@ -606,6 +606,29 @@ Hooks.on("preDeleteToken", (tokenDoc, _options, userId) => {
     }
 });
 
+/**
+ * Short-lived zones (Deathly Scream's template, a Region in v14) carry `expireAfterMs`. The caster's
+ * client removes them on a timer, but the GM does too, so one doesn't stay on the map when the caster
+ * disconnects first. Overdue ones are swept when a scene loads.
+ */
+function expireZoneLater(region) {
+    const ms = Number(region.getFlag("necromancer-thrall-helper", "expireAfterMs"));
+    if (!(ms > 0) || !region.parent) return;
+    const due = (region._stats?.createdTime ?? Date.now()) + ms;
+    setTimeout(() => {
+        const scene = region.parent;
+        if (scene?.regions.has(region.id)) scene.deleteEmbeddedDocuments("Region", [region.id]).catch(() => {});
+    }, Math.max(0, due - Date.now()));
+}
+const isLeadGM = () => game.users.activeGM?.isSelf ?? game.user.isGM;
+Hooks.on("createRegion", (region) => {
+    if (isLeadGM()) expireZoneLater(region);
+});
+Hooks.on("canvasReady", (canvasObj) => {
+    if (!isLeadGM()) return;
+    for (const region of canvasObj?.scene?.regions ?? []) expireZoneLater(region);
+});
+
 Hooks.on("deleteItem", async (itemDoc, _options, userId) => {
     if (game.user.id !== userId || itemDoc.type !== "effect" || !itemDoc.getFlag("necromancer-thrall-helper", "isHazardTracker")) return;
 
