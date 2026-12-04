@@ -93,6 +93,8 @@ export function bindZombieHordeButtons(deck, html) {
                     }
                 }
 
+                // Dismiss Horde may have deleted the anchor while the thralls were being eaten.
+                if (!anchor.parent?.tokens.has(anchor.id)) return;
                 await anchor.update({
                     x: snapped.x,
                     y: snapped.y,
@@ -113,12 +115,9 @@ export function bindZombieHordeButtons(deck, html) {
                 t.getFlag("necromancer-thrall-helper", "masterId") === deck.necroId &&
                 t.getFlag("necromancer-thrall-helper", "isHordeAnchor")
             );
+            // Delete the anchor only: the deleteToken hook then removes its region and drawing.
+            // Deleting the region first makes Foundry update the anchor's _regions after it is gone.
             for (const a of anchors) {
-                const rIds = canvas.scene.regions.filter(r => r.getFlag("necromancer-thrall-helper", "anchorId") === a.id).map(r => r.id);
-                const dIds = canvas.scene.drawings.filter(d => d.getFlag("necromancer-thrall-helper", "anchorId") === a.id).map(d => d.id);
-                if (rIds.length || dIds.length) {
-                    globalThis.NecroThrallHelper.purgeGraphics(canvas.scene.id, { regionIds: rIds, drawingIds: dIds });
-                }
                 await executeDelete(a.id);
             }
             notify("info", "Zombie Horde dismissed.");
