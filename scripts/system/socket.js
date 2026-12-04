@@ -72,6 +72,26 @@ function applySpawnLevel(payload, scene) {
     }
     return payload;
 }
+/**
+ * Stamp Foundry v14's active floor onto hazard Region (`levels`) and Drawing (`level`) payloads.
+ */
+function applyHazardLevel(regionData, drawingData, scene) {
+    if (!scene?.levels?.size) return;
+    let levelId = regionData?.levels?.[0] || drawingData?.level || null;
+    if (!levelId && canvas.ready && canvas.scene?.id === scene.id && canvas.level?.id) {
+        levelId = canvas.level.id;
+    }
+    if (!levelId) {
+        const masterId = regionData?.flags?.["necromancer-thrall-helper"]?.masterId;
+        const masterToken = masterId
+            ? scene.tokens.find(t => t.actorId === masterId || t.actor?.id === masterId)
+            : null;
+        levelId = masterToken?.level || null;
+    }
+    if (!levelId) return;
+    if (regionData && !regionData.levels?.length) regionData.levels = [levelId];
+    if (drawingData && !drawingData.level) drawingData.level = levelId;
+}
 
 // Inevitable Return: what happens to the corpse token the new thrall rose from. GM-side only.
 let rememberedCorpseFate = null; // "keep" | "hide", for this session once the GM ticks "Remember"
@@ -433,7 +453,8 @@ async function deleteTokensAsGM(tokenIds, sceneId) {
 async function createHazardAsGM(regionData, drawingData, sceneId) {
     const scene = game.scenes.get(sceneId) || canvas.scene || game.scenes.active;
     if (!scene) return;
-    
+    applyHazardLevel(regionData, drawingData, scene);
+
     const [region] = await scene.createEmbeddedDocuments("Region", [regionData]);
     // Hazards are created unarmed and arm after a short delay. Arm them here, on the GM, since the
     // caster may be a player who cannot update a Region the GM created.
@@ -538,6 +559,7 @@ export async function executeDeleteBatch(tokenIds, sceneId = canvas.scene?.id) {
 }
 
 export async function executeHazard(regionData, drawingData, sceneId = canvas.scene?.id) {
+    applyHazardLevel(regionData, drawingData, game.scenes.get(sceneId) || canvas.scene);
     if (game.user.isGM) {
         return await createHazardAsGM(regionData, drawingData, sceneId);
     } else {

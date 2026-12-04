@@ -5,7 +5,7 @@ import { executeDelete } from "../system/socket.js";
 import { notify, notifyForce, guardAction } from "../system/notify.js";
 import { userOwns } from "../system/necro-resolve.js";
 import { findNecroEffect } from "../system/effect-catalog.js";
-import { openDefaultLookDialog, openNecroSettingsDialog, openSpellcastingCheckDialog } from "./deck-dialogs.js";
+import { openDefaultLookDialog, openNecroSettingsDialog, openSpellcastingCheckDialog, applyDeckUiSizes } from "./deck-dialogs.js";
 import { bindHeaderSpellButtons, THRALL_ACTIONS } from "../spells/index.js";
 import { DMG_COLORS, DMG_ICONS } from "../system/dmg-palette.js";
 import {
@@ -14,6 +14,7 @@ import {
     canThrallDealVitality,
     getFascinations,
     getTokenDistance,
+    areTokensOnSameLevel,
     getActorThrallTokens,
     checkNecroSpellcasting,
     dismissAllThrallsForActor,
@@ -58,6 +59,31 @@ const DECK_ACTIONS = [
     { id: "amalgamate", label: "Amalgamate", has: "hasAmalgamate", range: 30 },
     { id: "consume-thrall", label: "Consume Thrall", has: "hasPuppeteer", range: 30 }
 ];
+// Hover radius & target highlight previews on the canvas.
+// mode: "emanation" / "reach" measure edge-to-edge; "range" measures from center.
+// highlight: "aoe" (enemies red, allies amber), "enemies", "allies", "thralls", "corpses", or "none".
+const ACTION_PREVIEW_RADII = {
+    "strike": { mode: "reach", color: 0x94a3b8, highlight: "enemies" },
+    "charge": { mode: "reach", color: 0x94a3b8, highlight: "enemies" },
+    "conglomerate-charge": { feet: 10, mode: "emanation", color: 0xcc0000, highlight: "enemies" },
+    "explode": { feet: 10, mode: "emanation", color: 0xef4444, highlight: "aoe" },
+    "deathly-scream": { feet: 5, mode: "emanation", color: 0x06b6d4, highlight: "aoe" },
+    "bone-burst": { feet: 5, mode: "emanation", color: 0xd97706, highlight: "enemies" },
+    "amalgamate": { feet: 5, mode: "emanation", color: 0xa855f7, highlight: "thralls" },
+    "zombie-horde": { feet: 10, mode: "range", color: 0x22c55e, highlight: "aoe" },
+    "blossoming-gore": { feet: 10, mode: "range", color: 0xdc2626, highlight: "aoe" },
+    "bone-spear": { feet: 15, mode: "range", color: 0xd97706, highlight: "none" },
+    "dead-weight": { feet: 15, mode: "range", color: 0x8b5cf6, highlight: "enemies" },
+    "blood-infusion": { feet: 15, mode: "range", color: 0xdc2626, highlight: "enemies" },
+    "muscle-barrier": { feet: 15, mode: "emanation", color: 0x4ade80, highlight: "allies" },
+    "song-of-the-soul": { feet: 15, mode: "emanation", color: 0x38bdf8, highlight: "allies" },
+    "temporary-possession": { feet: 15, mode: "range", color: 0x9333ea, highlight: "enemies" },
+    "bony-barrage": { feet: 30, mode: "range", color: 0xa855f7, highlight: "none" },
+    "life-tap": { feet: 30, mode: "range", color: 0xec4899, highlight: "enemies" },
+    "reanimate-foe": { feet: 30, mode: "emanation", color: 0x10b981, highlight: "corpses" },
+    "flesh-tsunami": { feet: 60, mode: "range", color: 0xb91c1c, highlight: "none" },
+    "calcification": { feet: 60, mode: "range", color: 0xe2e8f0, highlight: "enemies" }
+};
 const BADGE_ICONS = { fp: "fa-ban", range: "fa-arrows-left-right", used: "fa-check", other: "fa-lock" };
 const NO_SELECTION = "Select a summon first: click its tile or its token.";
 
@@ -126,7 +152,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             if (this.rendered) setTimeout(() => this.render({ force: false }), 200);
         });
         this._onTokenUpdate = Hooks.on("updateToken", (_doc, changes) => {
-            if (this.rendered && ("x" in changes || "y" in changes || "elevation" in changes)) {
+            if (this.rendered && ("x" in changes || "y" in changes || "elevation" in changes || "level" in changes)) {
                 setTimeout(() => this.render({ force: false }), 150);
             }
         });
@@ -170,6 +196,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         Hooks.off("hoverToken", this._onHoverToken);
         window.removeEventListener("resize", this._onWindowResize);
         this._rosterObserver?.disconnect();
+        this._clearRadiusPreview();
         clearTimeout(this._stripTimer);
         cancelAnimationFrame(this._layoutRaf);
         return super.close(options);
@@ -201,6 +228,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             if (tokenObj && canvas.tokens?.placeables) {
                 for (const other of canvas.tokens.placeables) {
                     if (other.id === tokenObj.id || !other.actor) continue;
+                    if (!areTokensOnSameLevel(tokenObj, other)) continue;
                     if ((other.actor.system?.attributes?.hp?.value || 0) <= 0) continue;
 
                     if (getTokenDistance(tokenObj, other) <= 10) {
@@ -458,7 +486,104 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
 
         return context;
     }
+/** Project a temporary PIXI radius preview ring and caught-target highlights around a thrall. */
+_showRadiusPreview(tokenId, actionId) {
+    this._clearRadiusPreview();
+    if (!canvas.ready || !canvas.tokens || !canvas.scene || !tokenId) return;
+    const spec = ACTION_PREVIEW_RADII[actionId];
+    if (!spec) return;
 
+    const token = canvas.tokens.get(tokenId);
+    if (!token || !token.isVisible) return;
+
+    const gridDist = canvas.scene.grid?.distance || 5;
+    const gridSize = canvas.grid?.size || 100;
+    let feet = spec.feet;
+
+    if (spec.mode === "reach") {
+        const flags = token.document.flags?.["necromancer-thrall-helper"] || {};
+        const baseName = (flags.baseName || token.document.name || "").toLowerCase();
+        if (flags.tendrilTetherId) {
+            feet = game.settings.get("necromancer-thrall-helper", "tendrilReach") ? 10 : 5;
+        } else if (baseName.includes("conglomerate") || baseName.includes("amalgamation")) {
+            feet = 10;
+        } else {
+            feet = 5;
+        }
+    }
+    if (!feet) return;
+
+    const tokenRadiusFt = (Math.max(token.document.width || 1, token.document.height || 1) * gridDist) / 2;
+    const totalFeet = (spec.mode === "emanation" || spec.mode === "reach") ? (feet + tokenRadiusFt) : feet;
+    const radiusPx = (totalFeet / gridDist) * gridSize;
+
+    const ring = new PIXI.Graphics();
+    ring.eventMode = "none";
+    ring.beginFill(spec.color, spec.mode === "range" ? 0.04 : 0.09);
+    ring.lineStyle(2.5, spec.color, 0.75);
+    ring.drawCircle(token.center.x, token.center.y, radiusPx);
+    ring.endFill();
+
+    if (spec.highlight && spec.highlight !== "none") {
+        const rangePx = (feet / gridDist) * gridSize;
+        for (const other of canvas.tokens.placeables) {
+            if (other.id === token.id || !other.actor || !other.isVisible) continue;
+            if (!areTokensOnSameLevel(token, other)) continue;
+
+            const inRadius = spec.mode === "range"
+                ? Math.hypot(other.center.x - token.center.x, other.center.y - token.center.y) <= rangePx
+                : getTokenDistance(token, other) <= feet;
+            if (!inRadius) continue;
+
+            const hp = other.actor.system?.attributes?.hp?.value ?? 0;
+            const alliance = other.actor.system?.details?.alliance;
+            const disp = other.document.disposition;
+            const isAlly = alliance === "party" || disp === CONST.TOKEN_DISPOSITIONS.FRIENDLY || other.actor.id === this.necroId;
+            const isEnemy = alliance === "opposition" || disp === CONST.TOKEN_DISPOSITIONS.HOSTILE;
+            const traits = other.actor.system?.traits?.value || [];
+
+            let hlColor = null;
+            if (spec.highlight === "corpses") {
+                if (hp <= 0) hlColor = 0x10b981;
+            } else if (hp <= 0) {
+                continue;
+            } else if (spec.highlight === "thralls") {
+                if (other.document.getFlag("necromancer-thrall-helper", "masterId") === this.necroId) hlColor = 0xa855f7;
+            } else if (spec.highlight === "allies") {
+                const isUndead = traits.some(tr => typeof tr === "string" && tr.toLowerCase() === "undead");
+                if (isAlly && !(actionId === "song-of-the-soul" && traits.includes("construct") && !isUndead)) {
+                    hlColor = spec.color;
+                }
+            } else if (spec.highlight === "enemies") {
+                if (actionId === "calcification" && traits.includes("skeleton")) continue;
+                if (isEnemy || !isAlly) hlColor = 0xef4444;
+            } else if (spec.highlight === "aoe") {
+                hlColor = isAlly ? 0xf59e0b : (isEnemy ? 0xef4444 : 0xeab308);
+            }
+
+            if (hlColor === null) continue;
+            const pad = 3;
+            const bw = (other.w || (other.document.width || 1) * gridSize) + pad * 2;
+            const bh = (other.h || (other.document.height || 1) * gridSize) + pad * 2;
+            ring.beginFill(hlColor, 0.18);
+            ring.lineStyle(3, hlColor, 0.95);
+            ring.drawRoundedRect(other.x - pad, other.y - pad, bw, bh, 8);
+            ring.endFill();
+        }
+    }
+
+    ring.zIndex = 997;
+    canvas.tokens.addChild(ring);
+    this._radiusPreview = ring;
+}
+
+_clearRadiusPreview() {
+    const ring = this._radiusPreview;
+    this._radiusPreview = null;
+    if (!ring || ring.destroyed) return;
+    ring.parent?.removeChild(ring);
+    ring.destroy({ children: true });
+}
     /** Make a summon the deck's selection and redraw the actions panel for it. */
     _selectSummon(tokenId) {
         if (this.selectedId === tokenId) return;
@@ -646,6 +771,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
     /** @override */
     _onRender(context, options) {
         super._onRender(context, options);
+        this._clearRadiusPreview();
         const html = this.element;
 
         // 0. Spellcasting / Focus Pool reminder, once per deck instance
@@ -653,6 +779,9 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             this._spellcastingChecked = true;
             this._checkSpellcasting();
         }
+
+        // Apply per-user box sizing before measuring the roster columns.
+        applyDeckUiSizes(undefined, html);
 
         // Fold crowded kinds, then grow with the roster; past the viewport cap (CSS max-height) the window scrolls.
         this._layoutRoster(html);
@@ -746,17 +875,24 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
                 this._selectSummon(tokenId);
             });
             tile.addEventListener("mouseenter", (e) => {
-                const token = canvas.tokens?.get(tile.dataset.tokenId);
+                const tokenId = tile.dataset.tokenId;
+                const token = canvas.tokens?.get(tokenId);
                 if (token && token.isVisible && !token.controlled) token._onHoverIn(e);
+                this._showRadiusPreview(tokenId, this.actionStates[tokenId] || "strike");
             });
             tile.addEventListener("mouseleave", (e) => {
                 const token = canvas.tokens?.get(tile.dataset.tokenId);
                 if (token && token.isVisible && !token.controlled) token._onHoverOut(e);
+                this._clearRadiusPreview();
             });
         });
 
         // 6. Actions panel: action chips, damage type, Execute, Dismiss
         html.querySelectorAll(".action-chip").forEach(chip => {
+            chip.addEventListener("mouseenter", () => {
+                if (this.selectedId) this._showRadiusPreview(this.selectedId, chip.dataset.action);
+            });
+            chip.addEventListener("mouseleave", () => this._clearRadiusPreview());
             chip.addEventListener("click", (e) => {
                 e.preventDefault();
                 if (!this.selectedId) return;
@@ -798,6 +934,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
 
             const handler = THRALL_ACTIONS[action];
             if (!handler) return;
+            this._clearRadiusPreview();
             BUSY_THRALLS.add(tokenId);
             button.disabled = true;
             try {

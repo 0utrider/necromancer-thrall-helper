@@ -86,6 +86,16 @@ export function getTokenDistance(tokenA, tokenB) {
     const dy = Math.abs(ay - by);
     return (Math.max(dx, dy) / canvas.grid.size) * (canvas.scene?.grid?.distance || 5);
 }
+/**
+ * Return true if two tokens share a floor on a multi-level v14 scene (always true on single-level scenes).
+ */
+export function areTokensOnSameLevel(tokenA, tokenB) {
+    if (!canvas.scene?.levels?.size) return true;
+    const docA = tokenA?.document || tokenA;
+    const docB = tokenB?.document || tokenB;
+    if (!docA?.level || !docB?.level) return true;
+    return docA.level === docB.level;
+}
 
 /**
  * Check if the Necromancer has Conjurer of Corpses.
@@ -480,6 +490,10 @@ globalThis.NecroThrallHelper.purgeGraphics = (sceneId, { regionIds = [], drawing
 };
 
 globalThis.NecroThrallHelper.spawnOriginMarker = async (sceneId, drawingData, durationMs = 20000) => {
+    const activeScene = game.scenes.get(sceneId) || canvas.scene;
+    if (activeScene?.levels?.size && !drawingData.level && canvas.ready && canvas.scene?.id === activeScene.id && canvas.level?.id) {
+        drawingData = { ...drawingData, level: canvas.level.id };
+    }
     if (game.user.isGM) {
         const scene = game.scenes.get(sceneId);
         if (!scene) return;
@@ -521,7 +535,7 @@ export const DISMISS_ALL_CATEGORIES = [
  */
 export function classifyThrallToken(tokenDoc) {
     const flags = tokenDoc?.flags?.["necromancer-thrall-helper"] || {};
-    const name = (tokenDoc?.name || "").toLowerCase();
+    const name = (flags.baseName || tokenDoc?.name || "").toLowerCase();
     if (flags.isReanimatedFoe || tokenDoc?.actor?.items?.some(i => i.getFlag("necromancer-thrall-helper", "isReanimatedFoe"))) return "reanimated";
     if (flags.isHordeAnchor || name === "zombie horde") return "horde";
     if (flags.isPerfectedThrall || name.includes("perfected")) return "perfected";

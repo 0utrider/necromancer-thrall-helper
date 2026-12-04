@@ -10,6 +10,7 @@ import { checkBrowsePermissions } from "./system/permissions-notice.js";
 import { sweepEmptyRegions } from "./system/region-sweep.js";
 import { setupEffectColorHooks } from "./system/effect-colors.js";
 import { notifyForce } from "./system/notify.js";
+import { dismissAllThrallsForActor, dismissAllEffectsForActor } from "./spells/spell-helpers.js";
 import { checkIcons } from "./system/icon-check.js";
 
 async function toggleCommandDeck() {
@@ -63,7 +64,13 @@ Hooks.once("init", () => {
         restricted: false,
         precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL
     });
-
+    game.settings.register("necromancer-thrall-helper", "deckUiSizes", {
+        name: "Command Deck Box Sizes",
+        scope: "client",
+        config: false,
+        type: Object,
+        default: { thrall: 56, actionScale: 100, actionCols: "2", spell: 96 }
+    });
     game.settings.register("necromancer-thrall-helper", "autoApproveSpawns", {
         name: "Auto-Approve Player Spawns",
         hint: "If enabled, player requests to spawn thralls will bypass the GM approval prompt and spawn immediately.",
@@ -170,6 +177,38 @@ Hooks.once("ready", () => {
     registerNecroChatFx();
     globalThis.NecroThrallHelper = globalThis.NecroThrallHelper || {};
     globalThis.NecroThrallHelper.checkIcons = checkIcons; // dev check: await NecroThrallHelper.checkIcons()
+    const mod = game.modules.get("necromancer-thrall-helper");
+    if (mod) {
+        mod.api = {
+            toggleDeck: () => toggleCommandDeck(),
+            openDeck: async (actorId = null) => {
+                const actor = actorId ? game.actors.get(actorId) : await resolveNecromancerOrNotify();
+                if (!actor) return null;
+                const existing = foundry.applications.instances.get("thrall-command-deck");
+                if (existing) {
+                    if (existing.necroId !== actor.id) await existing.setNecromancer(actor.id);
+                    else await existing.render({ force: true });
+                    existing.bringToFront?.();
+                    return existing;
+                }
+                const deck = new ThrallCommandDeck(actor.id);
+                await deck.render(true);
+                return deck;
+            },
+            closeDeck: async () => {
+                const existing = foundry.applications.instances.get("thrall-command-deck");
+                if (existing?.rendered) await existing.close();
+            },
+            dismissAllThralls: async (actor = null) => {
+                const target = actor || await resolveNecromancerOrNotify();
+                return target ? await dismissAllThrallsForActor(target) : 0;
+            },
+            dismissAllEffects: async (actor = null) => {
+                const target = actor || await resolveNecromancerOrNotify();
+                if (target) await dismissAllEffectsForActor(target);
+            }
+        };
+    }
     setupEffectColorHooks();
     const dedupe = () => dedupeSceneThrallStrikes().catch(err => console.warn("Necromancer Thrall Helper | Strike dedupe failed:", err));
     Hooks.on("canvasReady", dedupe);

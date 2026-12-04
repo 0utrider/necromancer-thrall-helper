@@ -327,12 +327,49 @@ export function openDefaultLookDialog(actor) {
         default: "save"
     }, { classes: ["dialog", "necro-thrall", "necro-look", "necro-dark"], width: 380 }).render(true);
 }
+export const DECK_SIZE_DEFAULTS = { thrall: 56, actionScale: 100, actionCols: "2", spell: 96 };
+const VALID_ACTION_COLS = new Set(["2", "3", "4", "5", "auto"]);
+
+export function getDeckUiSizes() {
+    let saved = {};
+    try {
+        saved = game.settings.get("necromancer-thrall-helper", "deckUiSizes") || {};
+    } catch { /* not registered yet */ }
+    const clamp = (val, min, max, fallback) => {
+        const n = Number(val);
+        return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+    };
+    const cols = String(saved.actionCols ?? DECK_SIZE_DEFAULTS.actionCols);
+    return {
+        thrall: clamp(saved.thrall, 48, 140, DECK_SIZE_DEFAULTS.thrall),
+        actionScale: clamp(saved.actionScale, 70, 140, DECK_SIZE_DEFAULTS.actionScale),
+        actionCols: VALID_ACTION_COLS.has(cols) ? cols : DECK_SIZE_DEFAULTS.actionCols,
+        spell: clamp(saved.spell, 72, 200, DECK_SIZE_DEFAULTS.spell)
+    };
+}
+
+export function applyDeckUiSizes(sizes = getDeckUiSizes(), el = null) {
+    const deck = foundry.applications.instances.get("thrall-command-deck");
+    const root = el || deck?.element;
+    if (!root) return;
+    const thrallScale = Math.max(0.85, Math.min(1.45, sizes.thrall / DECK_SIZE_DEFAULTS.thrall));
+    const actionScale = Math.max(0.7, Math.min(1.4, sizes.actionScale / 100));
+    const spellScale = Math.max(0.8, Math.min(1.35, sizes.spell / DECK_SIZE_DEFAULTS.spell));
+    const actionGrid = sizes.actionCols === "auto"
+        ? `repeat(auto-fill, minmax(min(100%, ${Math.round(150 * actionScale)}px), 1fr))`
+        : `repeat(${sizes.actionCols}, minmax(0, 1fr))`;
+
+    root.style.setProperty("--necro-tile-size", `${sizes.thrall}px`);
+    root.style.setProperty("--necro-tile-scale", thrallScale.toFixed(2));
+    root.style.setProperty("--necro-action-grid", actionGrid);
+    root.style.setProperty("--necro-action-scale", actionScale.toFixed(2));
+    root.style.setProperty("--necro-spell-size", `${sizes.spell}px`);
+    root.style.setProperty("--necro-spell-scale", spellScale.toFixed(2));
+    if (!el && deck?.rendered) deck._relayoutSoon?.();
+}
 
 /**
- * Open the "Necromancer Settings" dialog (zone borders, effect colors, notification verbosity).
- */
-/**
- * Open the "Necromancer Settings" dialog (zone borders, effect colors, Dismiss All filter, notifications).
+ * Open the "Necromancer Settings" dialog (zone borders, effect colors, Dismiss All filter, deck sizing, notifications).
  */
 export function openNecroSettingsDialog(actor) {
     if (!actor) return;
@@ -352,9 +389,19 @@ export function openNecroSettingsDialog(actor) {
             <input type="checkbox" class="dismiss-filter-cb" data-key="${key}" ${dismissFilter[key] ? "checked" : ""} style="margin: 0; flex: 0 0 auto;">
             <span>${label}</span>
         </label>`).join("");
+    const uiSizes = getDeckUiSizes();
+    const colChoices = [
+        ["2", "2 (Default)"],
+        ["3", "3"],
+        ["4", "4"],
+        ["5", "5"],
+        ["auto", "Auto-fit"]
+    ].map(([v, l]) => `<option value="${v}" ${v === uiSizes.actionCols ? "selected" : ""}>${l}</option>`).join("");
     const level = game.settings.get("necromancer-thrall-helper", "notificationLevel");
     const levelOptions = Object.entries(game.settings.settings.get("necromancer-thrall-helper.notificationLevel").choices)
         .map(([v, l]) => `<option value="${v}" ${v === level ? "selected" : ""}>${l}</option>`).join("");
+
+    let committed = false;
 
     new NecroDialog({
         title: "Necromancer Settings",
@@ -377,6 +424,32 @@ export function openNecroSettingsDialog(actor) {
                 <h3>Dismiss All Thralls Includes</h3>
                 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; margin-bottom: 8px;">
                     ${dismissBoxes}
+                </div>
+                <h3>Deck Sizing (This Device)</h3>
+                <div class="necro-row">
+                    <label title="Portrait tile size in the thrall roster. Applies to you only.">Thrall tiles</label>
+                    <span class="necro-size-controls">
+                        <input type="range" class="deck-size-slider" id="deck-size-thrall" min="48" max="140" step="4" value="${uiSizes.thrall}">
+                        <span class="necro-size-val" id="deck-size-thrall-val">${uiSizes.thrall}px</span>
+                    </span>
+                </div>
+                <div class="necro-row">
+                    <label title="Height and font scale of Strike / Grave Spell action buttons. Applies to you only.">Action chip size</label>
+                    <span class="necro-size-controls">
+                        <input type="range" class="deck-size-slider" id="deck-size-action-scale" min="70" max="140" step="5" value="${uiSizes.actionScale}">
+                        <span class="necro-size-val" id="deck-size-action-scale-val">${uiSizes.actionScale}%</span>
+                    </span>
+                </div>
+                <div class="necro-row">
+                    <label title="How many columns the action buttons use. Default matches the standard 2-column layout.">Action columns</label>
+                    <select id="deck-size-action-cols">${colChoices}</select>
+                </div>
+                <div class="necro-row">
+                    <label title="Width and scale of bottom Raise / Zones / Other spell buttons. Applies to you only.">Spell buttons</label>
+                    <span class="necro-size-controls">
+                        <input type="range" class="deck-size-slider" id="deck-size-spell" min="72" max="200" step="4" value="${uiSizes.spell}">
+                        <span class="necro-size-val" id="deck-size-spell-val">${uiSizes.spell}px</span>
+                    </span>
                 </div>
                 <h3>Notifications</h3>
                 <div class="necro-row">
@@ -406,14 +479,33 @@ export function openNecroSettingsDialog(actor) {
             const syncEffects = () => dialogHtml.find(".fx-color").prop("disabled", dialogHtml.find("#fx-use-player").is(":checked"));
             dialogHtml.find("#fx-use-player").on("change", syncEffects);
             syncEffects();
+
+            const readSizing = () => ({
+                thrall: parseInt(dialogHtml.find("#deck-size-thrall").val(), 10) || DECK_SIZE_DEFAULTS.thrall,
+                actionScale: parseInt(dialogHtml.find("#deck-size-action-scale").val(), 10) || DECK_SIZE_DEFAULTS.actionScale,
+                actionCols: dialogHtml.find("#deck-size-action-cols").val() || DECK_SIZE_DEFAULTS.actionCols,
+                spell: parseInt(dialogHtml.find("#deck-size-spell").val(), 10) || DECK_SIZE_DEFAULTS.spell
+            });
+            const previewSizing = () => {
+                const live = readSizing();
+                dialogHtml.find("#deck-size-thrall-val").text(`${live.thrall}px`);
+                dialogHtml.find("#deck-size-action-scale-val").text(`${live.actionScale}%`);
+                dialogHtml.find("#deck-size-spell-val").text(`${live.spell}px`);
+                applyDeckUiSizes(live);
+            };
+            dialogHtml.find(".deck-size-slider").on("input", previewSizing);
+            dialogHtml.find("#deck-size-action-cols").on("change", previewSizing);
         },
         buttons: {
             reset: {
                 icon: '<i class="fas fa-rotate-left"></i>',
                 label: "",
                 callback: async () => {
+                    committed = true;
                     await actor.unsetFlag("necromancer-thrall-helper", "effectColors");
                     await actor.unsetFlag("necromancer-thrall-helper", "dismissAllFilter");
+                    await game.settings.set("necromancer-thrall-helper", "deckUiSizes", { ...DECK_SIZE_DEFAULTS });
+                    applyDeckUiSizes(DECK_SIZE_DEFAULTS);
                     for (const item of actor.items) {
                         if (item.type === "spell" && item.flags?.["aoe-easy-resolve"]?.useCustomColor) {
                             await item.update({ "flags.aoe-easy-resolve.useCustomColor": false });
@@ -426,6 +518,7 @@ export function openNecroSettingsDialog(actor) {
                 icon: '<i class="fas fa-save"></i>',
                 label: "Save",
                 callback: async (dialogHtml) => {
+                    committed = true;
                     const linked = dialogHtml.find("#fx-zone-link").hasClass("linked");
                     const cfg = {
                         usePlayer: dialogHtml.find("#fx-use-player").is(":checked"),
@@ -436,13 +529,24 @@ export function openNecroSettingsDialog(actor) {
                     dialogHtml.find(".dismiss-filter-cb").each((_i, el) => {
                         nextDismissFilter[el.dataset.key] = el.checked;
                     });
+                    const nextSizes = {
+                        thrall: parseInt(dialogHtml.find("#deck-size-thrall").val(), 10) || DECK_SIZE_DEFAULTS.thrall,
+                        actionScale: parseInt(dialogHtml.find("#deck-size-action-scale").val(), 10) || DECK_SIZE_DEFAULTS.actionScale,
+                        actionCols: dialogHtml.find("#deck-size-action-cols").val() || DECK_SIZE_DEFAULTS.actionCols,
+                        spell: parseInt(dialogHtml.find("#deck-size-spell").val(), 10) || DECK_SIZE_DEFAULTS.spell
+                    };
                     await actor.setFlag("necromancer-thrall-helper", "effectColors", cfg);
                     await actor.setFlag("necromancer-thrall-helper", "dismissAllFilter", nextDismissFilter);
+                    await game.settings.set("necromancer-thrall-helper", "deckUiSizes", nextSizes);
+                    applyDeckUiSizes(nextSizes);
                     await syncAllParticleColors(actor);
                     await game.settings.set("necromancer-thrall-helper", "notificationLevel", dialogHtml.find("#fx-notify-level").val());
                     notify("info", "Settings saved.");
                 }
             }
+        },
+        close: () => {
+            if (!committed) applyDeckUiSizes();
         },
         default: "save"
     }, { classes: ["dialog", "necro-thrall", "necro-settings", "necro-dark"], width: 400 }).render(true);
