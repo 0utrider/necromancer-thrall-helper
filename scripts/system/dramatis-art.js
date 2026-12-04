@@ -18,7 +18,7 @@ const MODULE = "necromancer-thrall-helper";
 const SNAPSHOT_PATH = `modules/${MODULE}/data/dramatis-extras.json`;
 const LIVE_MANIFEST = "https://0utrider.github.io/dramatis/manifest.json";
 const THEMES = ["bone", "blood", "flesh", "spirit"];
-export const ZONE_TILE_ALPHA = 0.9;
+export const ZONE_TILE_ALPHA = 0.65;
 
 /** Default Look kind (flag prefix) -> Dramatis token subject. Theme-locked spells fix their own theme. */
 const TOKEN_SUBJECTS = {
