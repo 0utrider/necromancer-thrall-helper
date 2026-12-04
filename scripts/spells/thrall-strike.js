@@ -108,6 +108,11 @@ export async function syncTendrilReach(scene = canvas.scene) {
     }
 }
 
+/** A Strike whose roll dialog was cancelled: undo the kamikaze mark it was given. */
+async function undoKamikazeMark(tokenDoc) {
+    if (tokenDoc.collection?.has(tokenDoc.id)) await tokenDoc.unsetFlag("necromancer-thrall-helper", "pendingDestroy").catch(() => {});
+}
+
 /** Wait for PF2e to publish the Strike action for this item with the wanted damage type. */
 async function waitForStrikeAction(thrall, item, damageType, variantIndex) {
     for (let attempts = 0; attempts < 30; attempts++) {
@@ -161,15 +166,23 @@ export async function rollNativeStrike(deck, actor, tokenDoc, tokenId, eventObj,
 
     // Watch before rolling: a miss posts its message during the roll. A kamikaze thrall is removed
     // once the Strike resolves (miss or damage); the flag lets the turn-end/combat-end/scene-load cleanup finish it.
+    let watcher = null;
     if (addedEffectIds.length > 0 || isKamikaze) {
         if (isKamikaze) await tokenDoc.update({ "flags.necromancer-thrall-helper.pendingDestroy": true }).catch(() => {});
-        watchStrikeCleanup({
+        watcher = watchStrikeCleanup({
             tokenDoc, effectIds: addedEffectIds,
             onResolve: isKamikaze ? () => executeDelete(tokenDoc.id) : null
         });
     }
 
-    await strike.variants[variantIndex].roll({ event: eventObj });
+    // PF2e resolves to null when the roll dialog is cancelled: no Strike, so no MAP step,
+    // no charge dice left behind and no kamikaze removal later.
+    const roll = await strike.variants[variantIndex].roll({ event: eventObj });
+    if (!roll) {
+        await watcher?.cancel();
+        if (isKamikaze) await undoKamikazeMark(tokenDoc);
+        return;
+    }
 
     if (deck.currentMap === undefined || deck.currentMap === 0) {
         deck.currentMap = -5;
@@ -272,6 +285,7 @@ export async function executeConglomerateCharge({ deck, actor, tokenDoc, tokenId
         });
 
         let hitCount = 0;
+        const rolledTargets = [];
         for (const target of validTargets) {
             target.setTarget(true, { releaseOthers: true });
             let capturedMsg = null;
@@ -282,7 +296,13 @@ export async function executeConglomerateCharge({ deck, actor, tokenDoc, tokenId
                 }
             });
 
-            await strike.variants[variantIndex].roll({ event });
+            const roll = await strike.variants[variantIndex].roll({ event });
+            if (!roll) {
+                // Roll dialog cancelled: stop here; targets already rolled still count.
+                Hooks.off("createChatMessage", hookId);
+                break;
+            }
+            rolledTargets.push(target);
 
             let outcome = null;
             for (let i = 0; i < 25; i++) {
@@ -311,6 +331,13 @@ export async function executeConglomerateCharge({ deck, actor, tokenDoc, tokenId
             game.user.clearTargets();
         }
 
+        if (!rolledTargets.length) {
+            await deleteIfExists(tokenDoc.actor, addedEffectIds);
+            if (isKamikaze) await undoKamikazeMark(tokenDoc);
+            return;
+        }
+        for (const t of validTargets) if (!rolledTargets.includes(t)) delete targetsData[t.document.id];
+
         deck.currentMap = -10;
         deck.render(false);
 
@@ -332,7 +359,7 @@ export async function executeConglomerateCharge({ deck, actor, tokenDoc, tokenId
         }
 
         const exactDC = getSpellDC(actor);
-        const targetNames = validTargets.filter(t => !targetsData[t.document.id].isImmune).map(t => t.name).join(" and ");
+        const targetNames = rolledTargets.filter(t => !targetsData[t.document.id].isImmune).map(t => t.name).join(" and ");
 
         let cgSpell = actor.items.find(i => i.type === "spell" && i.name === "Conglomerate Grab");
         const spellSystemData = {

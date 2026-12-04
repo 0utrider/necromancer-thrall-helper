@@ -3,8 +3,8 @@ import { notify, placementHint } from "../system/notify.js";
 import { getOrImportActor, createRangeIndicator, attachGhostHUD } from "./spell-helpers.js";
 
 export function bindPerfectedThrallButton(deck, html) {
-    $(html).off("click", "button:contains('Perfected'), .conjure-perfected-btn")
-        .on("click", "button:contains('Perfected'), .conjure-perfected-btn", async (e) => {
+    $(html).off("click", ".conjure-perfected-btn")
+        .on("click", ".conjure-perfected-btn", async (e) => {
             e.preventDefault();
             e.stopPropagation();
             const actor = game.actors.get(deck.necroId) || game.user.character;

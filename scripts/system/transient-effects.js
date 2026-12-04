@@ -64,6 +64,13 @@ function combatScenes(combat) {
  */
 export function watchStrikeCleanup({ tokenDoc, effectIds = [], watchMiss = true, onResolve = null, timeoutMs = 120000 }) {
     let done = false;
+    // The Strike never happened (roll dialog cancelled): drop the effects and skip onResolve.
+    const cancel = async () => {
+        if (done) return;
+        done = true;
+        Hooks.off("createChatMessage", hookId);
+        await deleteIfExists(tokenDoc.actor, effectIds);
+    };
     const hookId = Hooks.on("createChatMessage", async (msg) => {
         if (done || msg.speaker?.token !== tokenDoc.id) return;
         const ctx = msg.flags?.pf2e?.context;
@@ -86,6 +93,7 @@ export function watchStrikeCleanup({ tokenDoc, effectIds = [], watchMiss = true,
         await deleteIfExists(tokenDoc.actor, effectIds);
         if (onResolve && tokenDoc.collection?.has(tokenDoc.id)) await onResolve("timeout");
     }, timeoutMs);
+    return { cancel };
 }
 
 export function setupTransientEffectHooks() {

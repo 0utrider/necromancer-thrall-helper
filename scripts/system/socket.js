@@ -404,11 +404,11 @@ async function askApproval({ items, scene, necroName, markers }) {
     return result?.approved ? result : { approved: [], corpse: {} };
 }
 
-async function deleteTokenAsGM(tokenId, sceneId) {
+async function deleteTokenAsGM(tokenId, sceneId, dismiss = false) {
     const scene = game.scenes.get(sceneId) || canvas.scene || game.scenes.active;
     if (!scene) return;
     const tokenDoc = scene.tokens.get(tokenId);
-    if (tokenDoc) await tokenDoc.delete();
+    if (tokenDoc) await tokenDoc.delete({ necroDismiss: dismiss });
 }
 
 /**
@@ -425,7 +425,8 @@ async function deleteTokensAsGM(tokenIds, sceneId) {
         const combatantIds = combat.combatants.filter(c => ids.includes(c.tokenId)).map(c => c.id);
         if (combatantIds.length) await combat.deleteEmbeddedDocuments("Combatant", combatantIds);
     }
-    await scene.deleteEmbeddedDocuments("Token", ids);
+    // Dismiss All: a dismissal, not a sacrifice (see the Perfected Thrall preDeleteToken hook).
+    await scene.deleteEmbeddedDocuments("Token", ids, { necroDismiss: true });
     return ids.length;
 }
 
@@ -506,17 +507,16 @@ export async function executeSpawn(payload, sceneId = canvas.scene?.id, extras =
     }
 }
 
-export async function executeDelete(tokenId, sceneId = canvas.scene?.id) {
+/** Delete a token through the GM. `dismiss`: the owner dismissed it, so it is not a sacrifice. */
+export async function executeDelete(tokenId, sceneId = canvas.scene?.id, { dismiss = false } = {}) {
     if (game.user.isGM) {
-        const scene = game.scenes.get(sceneId) || canvas.scene || game.scenes.active;
-        const tokenDoc = scene?.tokens.get(tokenId);
-        if (tokenDoc) await tokenDoc.delete();
+        await deleteTokenAsGM(tokenId, sceneId, dismiss);
     } else {
         if (!socketlibSocket) {
             notifyForce("error", "Socketlib connection not established.");
             return;
         }
-        await socketlibSocket.executeAsGM("deleteTokenAsGM", tokenId, sceneId);
+        await socketlibSocket.executeAsGM("deleteTokenAsGM", tokenId, sceneId, dismiss);
     }
 }
 
