@@ -1,5 +1,5 @@
 import { DMG_COLORS } from "../system/dmg-palette.js";
-import { getGrantedSlugs, resolveImageSet, applyRingArt, tokenPortrait, applyDisplayName, usePaizoArt, isPackArt } from "../system/thrall-manager.js";
+import { getGrantedSlugs, resolveImageSet, applyRingArt, tokenPortrait, applyDisplayName, usePaizoArt, isPackArt, applyBundledLook } from "../system/thrall-manager.js";
 import { notify, notifyForce } from "../system/notify.js";
 import { effectColorNum } from "../system/effect-colors.js";
 import { executeDeleteBatch } from "../system/socket.js";
@@ -224,6 +224,14 @@ export async function applyCustomVisuals(payload, actor, typePrefix) {
         if (own) foundry.utils.setProperty(payload, "flags.necromancer-thrall-helper.portrait", own);
         applyDisplayName(payload, actor.getFlag("necromancer-thrall-helper", `${typePrefix}Name`));
         return payload;
+    }
+
+    // The compendium summons point at Paizo token pack art. Without "Use Paizo Token Packs" that art is
+    // treated like a missing pack: the bundled art, as when the pack isn't installed.
+    if (!img && !ringSubjectPath && !usePaizoArt(actor) && isPackArt(payload.texture?.src)) {
+        applyBundledLook(payload, { portrait: !portrait });
+        const own = portrait ? (await resolveImageSet(payload.texture.src, { portrait })).portrait : null;
+        if (own) foundry.utils.setProperty(payload, "flags.necromancer-thrall-helper.portrait", own);
     }
 
     let ringBlocked = false;

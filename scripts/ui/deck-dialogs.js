@@ -295,7 +295,7 @@ export async function openDefaultLookDialog(actor) {
             const syncDefaultArt = () => {
                 const on = dialogHtml.find("#default-art").val() === "dramatis";
                 dialogHtml.find("#default-art-hint").text(!on
-                    ? "Summons with no art set below use the module's bundled art, or their usual art."
+                    ? "Summons with no art set below use the module's bundled art."
                     : theme
                         ? `Summons with no art set below use the ${themeName} set (your Grim Fascination), at their recommended size with the ring painted in. Spell zones get matching art.`
                         : "No Grim Fascination was found: only the theme-locked summons (Skeletal Lancer, Living Graveyard, Conglomerate of Limbs, Recurring Nightmare) and the spell zones get Dramatis art.");
