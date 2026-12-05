@@ -264,10 +264,10 @@ export function isArtMissing(path) {
     return !!id && !game.modules.get(id)?.active;
 }
 
-/** True if the path is art from another active module (a Paizo token pack), not this module's own. */
+/** True if the path is art from an active Paizo token pack (a `pf2e-tokens-*` module). */
 export function isPackArt(path) {
     const id = artModuleId(path);
-    return !!id && id !== "necromancer-thrall-helper" && !!game.modules.get(id)?.active;
+    return !!id && id.startsWith("pf2e-tokens-") && !!game.modules.get(id)?.active;
 }
 
 /**
