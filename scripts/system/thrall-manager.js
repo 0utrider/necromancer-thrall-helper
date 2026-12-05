@@ -213,6 +213,27 @@ export const BUNDLED_THRALL = {
 };
 export const FALLBACK_THRALL_ART = BUNDLED_THRALL.token;
 
+/** Tint and opacity per summon type, so the one bundled token reads as different summons. */
+export const BUNDLED_TINTS = {
+    perfected: { tint: "#f2cf6b" },
+    shed: { tint: "#b8c2a4", alpha: 0.85 },
+    amalgam: { tint: "#c77aa8" },
+    lancer: { tint: "#f4ead2" },
+    nightmare: { tint: "#9c7ee0", alpha: 0.65 },
+    graveyard: { tint: "#8fc27a" },
+    tendril: { tint: "#e05252" },
+    conglom: { tint: "#e0a090" }
+};
+
+/** Give a payload that uses the bundled token its summon type's tint and opacity. */
+export function applyBundledTint(payload, kind) {
+    const look = BUNDLED_TINTS[kind];
+    if (!look || payload.texture?.src !== BUNDLED_THRALL.token) return payload;
+    payload.texture.tint = look.tint;
+    if (look.alpha !== undefined) payload.alpha = look.alpha;
+    return payload;
+}
+
 /**
  * Write the bundled look into a token payload: art, ring subject and its scale, and (unless
  * told otherwise) the portrait flag. The image scale is left alone so PF2e's size autoscale applies.
