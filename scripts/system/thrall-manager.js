@@ -1,7 +1,7 @@
 import { notify, notifyForce } from "./notify.js";
 import { getNecroEffect } from "./effect-catalog.js";
 import { executeImportBaseThrall } from "./socket.js";
-import { applyDramatisLook } from "./dramatis-art.js";
+import { applyDramatisLook, dramatisActive } from "./dramatis-art.js";
 
 export function setupHooks() {
     console.log("Necromancer Thrall Helper | Thrall management hooks standing by.");
@@ -241,6 +241,22 @@ export function isArtMissing(path) {
     if (isWildcardPath(path)) return false; // a pattern, not a file: judged once resolved
     const id = artModuleId(path);
     return !!id && !game.modules.get(id)?.active;
+}
+
+/** True if the path is art from another active module (a Paizo token pack), not this module's own. */
+export function isPackArt(path) {
+    const id = artModuleId(path);
+    return !!id && id !== "necromancer-thrall-helper" && !!game.modules.get(id)?.active;
+}
+
+/**
+ * "Use Paizo Token Packs" in Default Thrall Look (flag `usePaizoArt`). Before it existed, pack art
+ * was used unless "use bundled default" was checked or Dramatis art was on, so that stays the default.
+ */
+export function usePaizoArt(actor) {
+    const v = actor?.getFlag("necromancer-thrall-helper", "usePaizoArt");
+    if (typeof v === "boolean") return v;
+    return actor?.getFlag("necromancer-thrall-helper", "useBundledDefault") !== true && !dramatisActive(actor);
 }
 
 /**
@@ -720,14 +736,10 @@ export async function prepareThrallPayload(necroActor, presetId = "default", { e
     const ringScaleFlag = necroActor.getFlag("necromancer-thrall-helper", "defaultThrallRingScale");
     const useRing = necroActor.getFlag("necromancer-thrall-helper", "defaultRingEnabled");
     const imgScale = necroActor.getFlag("necromancer-thrall-helper", "defaultThrallScale");
-    const useBundled = necroActor.getFlag("necromancer-thrall-helper", "useBundledDefault") === true;
-
     // Look precedence for the plain Thrall (highest first):
     //   1. a custom look: the user's default art (a chosen portfolio profile never reaches here)
-    //   2. Outrider: Dramatis art, when it's on for this necromancer (own scale, ring painted in)
-    //   3. the bundled art, if "use bundled default" is checked
-    //   4. the compendium Thrall's art, if its token pack is active
-    //   5. the bundled art, automatically, when that pack is not active
+    //   2. the compendium Thrall's Paizo token pack art, if "Use Paizo Token Packs" is on and the pack is active
+    //   3. the Default Art choice: Outrider: Dramatis (own scale, ring painted in) or the bundled art
     let dramatis = false;
     if (customImg) {
         tokenData.texture.src = customImg;
@@ -735,13 +747,13 @@ export async function prepareThrallPayload(necroActor, presetId = "default", { e
             tokenData.ring.subject = tokenData.ring.subject || {};
             tokenData.ring.subject.texture = customImg;
         }
-    } else if (!ringSubjectPath && await applyDramatisLook(tokenData, necroActor, "thrall")) {
-        dramatis = true;
-    } else if (useBundled || isArtMissing(compendiumLook.src)) {
-        applyBundledLook(tokenData, { forceRing: true, portrait: !portraitPath });
-    } else if (compendiumLook.src) {
+    } else if (usePaizoArt(necroActor) && isPackArt(compendiumLook.src)) {
         tokenData.texture.src = compendiumLook.src;
         if (tokenData.ring?.subject && compendiumLook.subject) tokenData.ring.subject.texture = compendiumLook.subject;
+    } else if (!ringSubjectPath && await applyDramatisLook(tokenData, necroActor, "thrall")) {
+        dramatis = true;
+    } else {
+        applyBundledLook(tokenData, { forceRing: true, portrait: !portraitPath });
     }
 
     // Dramatis art carries its own scale and a painted ring: these settings are for other art.
