@@ -216,9 +216,9 @@ export const FALLBACK_THRALL_ART = BUNDLED_THRALL.token;
 /** Tint and opacity per summon type, so the one bundled token reads as different summons. */
 export const BUNDLED_TINTS = {
     perfected: { tint: "#f2cf6b" },
-    shed: { tint: "#b8c2a4", alpha: 0.85 },
+    shed: { tint: "#a89070", alpha: 0.75 },
     amalgam: { tint: "#c77aa8" },
-    lancer: { tint: "#f4ead2" },
+    lancer: { tint: "#8fb4e8" },
     nightmare: { tint: "#9c7ee0", alpha: 0.65 },
     graveyard: { tint: "#8fc27a" },
     tendril: { tint: "#e05252" },
