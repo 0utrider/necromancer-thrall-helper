@@ -1,7 +1,7 @@
 import { artKind, BUNDLED_THRALL, usePaizoArt } from "../system/thrall-manager.js";
 import { notify } from "../system/notify.js";
 import { getZoneConfig, describeDramatisStyle } from "../system/tendril-zone.js";
-import { loadDramatisIndex, dramatisActive, dramatisTheme, dramatisZoneAlpha } from "../system/dramatis-art.js";
+import { loadDramatisIndex, dramatisActive, dramatisTheme, dramatisZoneAlpha, peekDramatisArt } from "../system/dramatis-art.js";
 import { ownerColor, syncAllParticleColors, EFFECT_COLOR_KEYS } from "../system/effect-colors.js";
 import { DISMISS_ALL_CATEGORIES, getDismissAllFilter } from "../spells/spell-helpers.js";
 import { NecroDialog } from "./necro-dialog.js";
@@ -168,6 +168,7 @@ export async function openDefaultLookDialog(actor) {
                     <input type="text" id="${key}-subject-path" value="${c.ringSubject}" placeholder="Optional transparent cutout for the ring (blank = token art)">
                     <button type="button" class="img-picker-btn" data-target="${key}-subject-path" data-type="image"><i class="fas fa-file-import"></i></button>
                 </div>
+                <div class="own-art-settings" data-kind="${key}">
                 <div class="form-group">
                     <label>Enable Token Ring</label>
                     <input type="checkbox" id="${key}-ring-enabled" ${c.ring ? "checked" : ""}>
@@ -190,6 +191,7 @@ export async function openDefaultLookDialog(actor) {
                 <div class="form-group">
                     <label>Ring scale matches art scale</label>
                     <input type="checkbox" id="${key}-ring-link" ${c.ringScale === undefined ? "checked" : ""}>
+                </div>
                 </div>
                 ${key === "tendril" ? zoneControls : ""}
             </div>
@@ -302,6 +304,23 @@ export async function openDefaultLookDialog(actor) {
                 dialogHtml.find(`#${key}-img-path, #${key}-portrait-path, #${key}-subject-path`).on("input change", () => syncOverride(key));
                 syncOverride(key);
             }
+
+            // Dramatis art brings its own scale and painted ring, so the ring and scale settings only
+            // matter for a summon once it has Token Art or a Ring Subject of its own (or pack art may win).
+            const syncArtRows = () => {
+                const dramatis = dialogHtml.find("#default-art").val() === "dramatis" && !paizoBox.is(":checked");
+                for (const key of Object.keys(configKeys)) {
+                    const own = [`#${key}-img-path`, `#${key}-subject-path`].some(sel => dialogHtml.find(sel).val().trim());
+                    const unused = dramatis && !own && !!peekDramatisArt(actor, key);
+                    dialogHtml.find(`.own-art-settings[data-kind="${key}"]`).toggleClass("unused", unused)
+                        .attr("data-tooltip", unused ? "Outrider: Dramatis art uses its own scale and painted ring. These settings apply to Token Art or a Ring Subject set above." : null);
+                }
+            };
+            dialogHtml.find("#default-art, #use-paizo-art").on("change", syncArtRows);
+            for (const key of Object.keys(configKeys)) {
+                dialogHtml.find(`#${key}-img-path, #${key}-subject-path`).on("input change", syncArtRows);
+            }
+            syncArtRows();
 
             const zoneHints = {
                 outline: "Calm red outline; readable on light and dark maps.",
