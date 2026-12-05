@@ -12,6 +12,7 @@ import { setupEffectColorHooks } from "./system/effect-colors.js";
 import { notifyForce } from "./system/notify.js";
 import { dismissAllThrallsForActor, dismissAllEffectsForActor } from "./spells/spell-helpers.js";
 import { checkIcons } from "./system/icon-check.js";
+import { loadDramatisIndex, setupDramatisZoneTiles } from "./system/dramatis-art.js";
 
 async function toggleCommandDeck() {
     try {
@@ -135,6 +136,16 @@ Hooks.once("init", () => {
         onChange: () => syncTendrilReach()
     });
 
+    game.settings.register("necromancer-thrall-helper", "dramatisDefault", {
+        name: "Outrider: Dramatis Art by Default",
+        hint: "Summons and spell zones use themed art from 0utrider/dramatis, matched to each necromancer's Grim Fascination, at its recommended size. A soft default: each player can turn it off, or set their own art, in Default Thrall Look. The art loads from GitHub Pages; without internet access the usual art is used.",
+        scope: "world",
+        config: true,
+        type: Boolean,
+        default: false,
+        onChange: () => foundry.applications.instances.get("thrall-command-deck")?.render()
+    });
+
     game.settings.register("necromancer-thrall-helper", "suppressBrowseWarning", {
         name: "Hide the file-browser permission notice",
         hint: "Stops the GM notice about necromancer players who lack the Use File Browser permission.",
@@ -210,6 +221,8 @@ Hooks.once("ready", () => {
         };
     }
     setupEffectColorHooks();
+    setupDramatisZoneTiles();
+    loadDramatisIndex().then(() => foundry.applications.instances.get("thrall-command-deck")?.render());
     const dedupe = () => dedupeSceneThrallStrikes().catch(err => console.warn("Necromancer Thrall Helper | Strike dedupe failed:", err));
     Hooks.on("canvasReady", dedupe);
     if (canvas.ready) dedupe();

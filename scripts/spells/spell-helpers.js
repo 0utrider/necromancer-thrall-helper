@@ -5,6 +5,7 @@ import { effectColorNum } from "../system/effect-colors.js";
 import { executeDeleteBatch } from "../system/socket.js";
 import { isNecroEffect } from "../system/effect-catalog.js";
 import { createNecroCard } from "../system/necro-card.js";
+import { applyDramatisLook } from "../system/dramatis-art.js";
 
 export const THRALL_DMG_COLORS = { spirit: DMG_COLORS.spirit, void: DMG_COLORS.void, vitality: DMG_COLORS.vitality };
 
@@ -204,6 +205,8 @@ export async function getOrImportActor(actorName) {
 
 /**
  * Apply custom token art, portrait, ring subject, and scale flags for a specific summon prefix.
+ * Without custom art (no Token Art or Ring Subject set), Outrider: Dramatis art is used when it's
+ * on for this necromancer, at its own measured scale.
  */
 export async function applyCustomVisuals(payload, actor, typePrefix) {
     const img = actor.getFlag("necromancer-thrall-helper", `${typePrefix}Img`);
@@ -212,6 +215,14 @@ export async function applyCustomVisuals(payload, actor, typePrefix) {
     const ringScale = actor.getFlag("necromancer-thrall-helper", `${typePrefix}RingScale`);
     const portrait = actor.getFlag("necromancer-thrall-helper", `${typePrefix}Portrait`);
     const ringSubjectPath = actor.getFlag("necromancer-thrall-helper", `${typePrefix}RingSubject`);
+
+    if (!img && !ringSubjectPath && await applyDramatisLook(payload, actor, typePrefix)) {
+        // A Portrait set without Token Art still wins over the Dramatis portrait.
+        const own = portrait ? (await resolveImageSet(payload.texture.src, { portrait })).portrait : null;
+        if (own) foundry.utils.setProperty(payload, "flags.necromancer-thrall-helper.portrait", own);
+        applyDisplayName(payload, actor.getFlag("necromancer-thrall-helper", `${typePrefix}Name`));
+        return payload;
+    }
 
     let ringBlocked = false;
     if (img || ringSubjectPath) {

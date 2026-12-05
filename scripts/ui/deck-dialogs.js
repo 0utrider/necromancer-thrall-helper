@@ -1,6 +1,7 @@
 import { artKind, BUNDLED_THRALL } from "../system/thrall-manager.js";
 import { notify } from "../system/notify.js";
 import { getZoneConfig, describeDramatisStyle } from "../system/tendril-zone.js";
+import { loadDramatisIndex, dramatisMode, dramatisWorldDefault, dramatisTheme, peekDramatisArt, dramatisZoneAlpha } from "../system/dramatis-art.js";
 import { ownerColor, syncAllParticleColors, EFFECT_COLOR_KEYS } from "../system/effect-colors.js";
 import { DISMISS_ALL_CATEGORIES, getDismissAllFilter } from "../spells/spell-helpers.js";
 import { NecroDialog } from "./necro-dialog.js";
@@ -41,11 +42,14 @@ export function openSpellcastingCheckDialog(actor, problems) {
 /**
  * Open the "Default Thrall Look" configuration dialog for all summon types.
  */
-export function openDefaultLookDialog(actor) {
+export async function openDefaultLookDialog(actor) {
     if (!actor) return;
+    await loadDramatisIndex();
 
     const configKeys = {
         thrall: { label: "Base Thrall", img: "defaultThrallImg", ring: "defaultRingEnabled", scale: "defaultThrallScale" },
+        perfected: { label: "Perfected Thrall", img: "perfectedImg", ring: "perfectedRing", scale: "perfectedScale" },
+        amalgam: { label: "Amalgamation", img: "amalgamImg", ring: "amalgamRing", scale: "amalgamScale" },
         shed: { label: "Shed Corpse", img: "shedImg", ring: "shedRing", scale: "shedScale" },
         lancer: { label: "Skeletal Lancer", img: "lancerImg", ring: "lancerRing", scale: "lancerScale" },
         nightmare: { label: "Recurring Nightmare", img: "nightmareImg", ring: "nightmareRing", scale: "nightmareScale" },
@@ -82,7 +86,27 @@ export function openDefaultLookDialog(actor) {
         <button type="button" id="use-bundled-art-btn" data-tooltip="Fill the fields above with the bundled art"><i class="fas fa-skull"></i> Use bundled art</button>
     `;
 
+    const dramatisSaved = dramatisMode(actor);
+    const dramatisModes = { default: `World default (${dramatisWorldDefault() ? "On" : "Off"})`, on: "On", off: "Off" };
+    const dramatisTip = "Themed tokens and portraits from 0utrider/dramatis (CC BY 4.0), matched to your Grim Fascination, at their recommended size. Spell zones get matching art.";
+    const dramatisControls = `
+        <div class="form-group">
+            <label title="${dramatisTip}">Outrider: Dramatis art</label>
+            <select id="dramatis-art-mode" title="${dramatisTip}">${Object.entries(dramatisModes).map(([v, l]) => `<option value="${v}" ${v === dramatisSaved ? "selected" : ""}>${l}</option>`).join("")}</select>
+        </div>
+        <small id="dramatis-art-hint"></small>
+        <div class="form-group dramatis-zone-alpha" title="How solid the Dramatis art under your spell zones is. Lower keeps tokens and the map readable. The large Dread Mosquito Storm art is drawn at about 60% of this. Changing it updates zones already on the scene.">
+            <label>Zone art opacity</label>
+            <div class="scale-wrap">
+                <input type="range" class="scale-slider" id="dramatis-zone-alpha" data-val-target="dramatis-zone-alpha-val" min="0.1" max="1" step="0.05" value="${dramatisZoneAlpha(actor)}">
+                <input type="number" min="0.1" max="1" step="0.05" value="${dramatisZoneAlpha(actor)}" id="dramatis-zone-alpha-val" class="scale-num" data-slider="dramatis-zone-alpha" title="Type an exact value">
+            </div>
+        </div>
+        <hr>
+    `;
+
     const zoneCfg = getZoneConfig(actor);
+    const zoneModeSaved = ["outline", "dramatis", "custom"].includes(actor.getFlag("necromancer-thrall-helper", "tendrilZone")?.mode);
     const zoneModes = { outline: "Outline", dramatis: "Outrider: Dramatis", custom: "Custom file(s)" };
     const zoneControls = `
         <hr>
@@ -128,6 +152,7 @@ export function openDefaultLookDialog(actor) {
                     <label title="Shown on the token and in chat. The sheet keeps the original name.">Display Name</label>
                     <input type="text" id="${key}-display-name" value="${foundry.utils.escapeHTML(c.name)}" placeholder="${foundry.utils.escapeHTML(map.label)}" title="Shown on the token and in chat. The sheet keeps the original name.">
                 </div>
+                <small class="dramatis-note" data-kind="${key}"></small>
                 <div class="form-group">
                     <label>Token Art</label>
                     <input type="text" id="${key}-img-path" value="${c.img}" placeholder="path/art.webp, .webm, or wildcard: path/thrall-*.webm">
@@ -175,6 +200,7 @@ export function openDefaultLookDialog(actor) {
     const formHtml = `
         <form autocomplete="off">
             <p>Default appearance for each summon type.</p>
+            ${dramatisControls}
             <div class="form-group">
                 <label>Summon</label>
                 <select id="summon-type-selector">${optionsHtml}</select>
@@ -248,6 +274,33 @@ export function openDefaultLookDialog(actor) {
                 syncRingHint(key);
             }
 
+            const theme = dramatisTheme(actor);
+            const themeName = theme ? theme[0].toUpperCase() + theme.slice(1) : null;
+            const syncDramatis = () => {
+                const mode = dialogHtml.find("#dramatis-art-mode").val();
+                const on = mode === "default" ? dramatisWorldDefault() : mode === "on";
+                dialogHtml.find("#dramatis-art-hint").text(!on
+                    ? "Off: summons use the art set below, or their usual art."
+                    : theme
+                        ? `On: summons with no Token Art or Ring Subject below use the ${themeName} set (your Grim Fascination), at their recommended size with the ring painted in. Spell zones get matching art.`
+                        : "On, but no Grim Fascination was found: only the theme-locked summons (Skeletal Lancer, Living Graveyard, Conglomerate of Limbs, Recurring Nightmare) and the spell zones get Dramatis art.");
+                dialogHtml.find(".dramatis-zone-alpha").toggle(on);
+                for (const key of Object.keys(configKeys)) {
+                    const art = on ? peekDramatisArt(actor, key) : null;
+                    const custom = !!(dialogHtml.find(`#${key}-img-path`).val().trim() || dialogHtml.find(`#${key}-subject-path`).val().trim());
+                    const note = dialogHtml.find(`.dramatis-note[data-kind="${key}"]`);
+                    if (!art) { note.hide(); continue; }
+                    note.text(custom
+                        ? "Your Token Art below replaces the Outrider: Dramatis art. Clear it (and Ring Subject) to use Dramatis."
+                        : `Blank Token Art: Outrider: Dramatis art at scale ${art.scale}, ${key === "tendril" ? "no ring" : "ring painted in"}. The ring and scale settings below apply to your own art.`).show();
+                }
+            };
+            dialogHtml.find("#dramatis-art-mode").on("change", syncDramatis);
+            for (const key of Object.keys(configKeys)) {
+                dialogHtml.find(`#${key}-img-path, #${key}-subject-path`).on("input change", syncDramatis);
+            }
+            syncDramatis();
+
             const zoneHints = {
                 outline: "Calm red outline; readable on light and dark maps.",
                 dramatis: "Random tile per tendril from 0utrider/dramatis. Outline hidden.",
@@ -312,8 +365,21 @@ export function openDefaultLookDialog(actor) {
                     }
                     const zoneAlpha = parseFloat(dialogHtml.find("#tendril-zone-alpha").val());
                     const zoneScale = parseFloat(dialogHtml.find("#tendril-zone-scale").val());
+                    const dramatisChoice = dialogHtml.find("#dramatis-art-mode").val();
+                    if (dramatisChoice === "on" || dramatisChoice === "off") {
+                        updates["flags.necromancer-thrall-helper.dramatisArt"] = dramatisChoice;
+                    } else {
+                        updates["flags.necromancer-thrall-helper.-=dramatisArt"] = null;
+                    }
+                    const dramatisAlpha = parseFloat(dialogHtml.find("#dramatis-zone-alpha").val());
+                    if (Number.isFinite(dramatisAlpha) && dramatisAlpha !== dramatisZoneAlpha(actor)) {
+                        updates["flags.necromancer-thrall-helper.dramatisZoneAlpha"] = Math.min(1, Math.max(0.1, dramatisAlpha));
+                    }
+                    // Keep following the Dramatis default unless the zone style was actually changed.
+                    const zoneMode = dialogHtml.find("#tendril-zone-mode").val();
+                    const zoneModeChanged = zoneModeSaved || zoneMode !== zoneCfg.mode;
                     updates["flags.necromancer-thrall-helper.tendrilZone"] = {
-                        mode: dialogHtml.find("#tendril-zone-mode").val(),
+                        ...(zoneModeChanged ? { mode: zoneMode } : {}),
                         customPath: dialogHtml.find("#tendril-zone-path").val().trim(),
                         alpha: Number.isFinite(zoneAlpha) ? Math.min(1, Math.max(0.05, zoneAlpha)) : 0.3,
                         scale: Number.isFinite(zoneScale) ? Math.min(5, Math.max(0.25, zoneScale)) : 1

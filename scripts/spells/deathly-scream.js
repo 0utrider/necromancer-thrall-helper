@@ -1,6 +1,7 @@
 import { notify } from "../system/notify.js";
 import { getSpellDC, getTokenDistance, ensureNecroSpell, postManualSaveCard } from "./spell-helpers.js";
 import { NecroDialog } from "../ui/necro-dialog.js";
+import { dramatisZoneFlag } from "../system/dramatis-art.js";
 
 export async function executeDeathlyScream({ actor, tokenDoc }) {
     const currentFocus = actor.system?.resources?.focus?.value || 0;
@@ -78,7 +79,7 @@ export async function executeDeathlyScream({ actor, tokenDoc }) {
                         distance: totalEmanationFeet,
                         fillColor: "#00ffff",
                         // The GM also removes it on time, in case this client closes first (necro-hooks.js).
-                        flags: { "necromancer-thrall-helper": { expireAfterMs: 20000 } }
+                        flags: { "necromancer-thrall-helper": { expireAfterMs: 20000, dramatisZone: await dramatisZoneFlag(actor, "scream") } }
                     }]);
 
                     setTimeout(() => {

@@ -25,6 +25,7 @@ import {
 } from "../spells/spell-helpers.js";
 import { NecroDialog } from "../ui/necro-dialog.js";
 import { createNecroCard } from "./necro-card.js";
+import { dramatisZoneFlag } from "./dramatis-art.js";
 
 globalThis.NecroThrallHelper = globalThis.NecroThrallHelper || {};
 globalThis.NecroThrallHelper.declinedPools = globalThis.NecroThrallHelper.declinedPools || new Set();
@@ -769,7 +770,7 @@ Hooks.on("deleteToken", async (tokenDoc) => {
             fillColor: effectColor(masterActor, "thickSkin", "#84cc16"),
             borderColor: zoneBorderColor(masterActor),
             flags: {
-                "necromancer-thrall-helper": { source: "thick-skin" },
+                "necromancer-thrall-helper": { source: "thick-skin", dramatisZone: await dramatisZoneFlag(masterActor, "thickSkin") },
                 "pf2e": { origin: { uuid: thickSkinItem.uuid } },
                 "aoe-easy-resolve": { originItemUuid: thickSkinItem.uuid }
             }

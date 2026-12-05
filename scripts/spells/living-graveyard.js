@@ -13,6 +13,7 @@ import {
 } from "./spell-helpers.js";
 import { getNecroEffect } from "../system/effect-catalog.js";
 import { createNecroCard } from "../system/necro-card.js";
+import { dramatisZoneFlag } from "../system/dramatis-art.js";
 
 export async function executeSheddingMatrix(actor, maxSpawns) {
     globalThis.NecroThrallHelper = globalThis.NecroThrallHelper || {};
@@ -254,7 +255,7 @@ export function bindLivingGraveyardButtons(deck, html) {
                             fillColor: effectColor(actor, "graveyard", game.user.color?.css ?? game.user.color ?? "#4b5563"),
                             borderColor: zoneBorderColor(actor),
                             fillAlpha: 0.15,
-                            flags: {}
+                            flags: { "necromancer-thrall-helper": { dramatisZone: await dramatisZoneFlag(actor, "graveyard") } }
                         }]);
 
                         const templateId = templateDoc ? templateDoc.id : null;

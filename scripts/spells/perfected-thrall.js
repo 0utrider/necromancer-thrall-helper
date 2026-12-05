@@ -1,6 +1,6 @@
 import { executeSpawn } from "../system/socket.js";
 import { notify, placementHint } from "../system/notify.js";
-import { getOrImportActor, createRangeIndicator, attachGhostHUD } from "./spell-helpers.js";
+import { getOrImportActor, createRangeIndicator, attachGhostHUD, applyCustomVisuals } from "./spell-helpers.js";
 
 export function bindPerfectedThrallButton(deck, html) {
     $(html).off("click", ".conjure-perfected-btn")
@@ -84,6 +84,7 @@ export function bindPerfectedThrallButton(deck, html) {
                     elevation: actor?.getActiveTokens()[0]?.document?.elevation || 0,
                     delta: { ownership: { [game.user.id]: 3 } }
                 });
+                await applyCustomVisuals(finalPayload, actor, "perfected");
 
                 await executeSpawn(finalPayload).catch(err => console.error(err));
             };

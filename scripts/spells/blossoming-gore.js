@@ -4,6 +4,7 @@ import { getSpellDC, getTokenDistance } from "./spell-helpers.js";
 import { getNecroEffect } from "../system/effect-catalog.js";
 import { NecroDialog } from "../ui/necro-dialog.js";
 import { createNecroCard } from "../system/necro-card.js";
+import { dramatisZoneFlag, attachZoneArt } from "../system/dramatis-art.js";
 
 export function bindBlossomingGoreButtons(deck, html) {
     const dismissGoreBtn = html.querySelector(".dismiss-gore-btn");
@@ -160,6 +161,7 @@ export async function executeBlossomingGore({ deck, actor, tokenDoc }) {
                         flags: { "necromancer-thrall-helper": { goreRegionId: regionId } }
                     };
 
+                    attachZoneArt(regionData, drawingData, await dramatisZoneFlag(actor, "gore"));
                     await executeHazard(regionData, drawingData);
 
                     await actor.createEmbeddedDocuments("Item", [await getNecroEffect("blossomingGore", {

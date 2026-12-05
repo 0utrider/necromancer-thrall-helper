@@ -5,6 +5,7 @@ import { executeDelete } from "../system/socket.js";
 import { notify, notifyForce, guardAction } from "../system/notify.js";
 import { userOwns } from "../system/necro-resolve.js";
 import { findNecroEffect } from "../system/effect-catalog.js";
+import { peekDramatisLook } from "../system/dramatis-art.js";
 import { openDefaultLookDialog, openNecroSettingsDialog, openSpellcastingCheckDialog, applyDeckUiSizes } from "./deck-dialogs.js";
 import { bindHeaderSpellButtons, THRALL_ACTIONS } from "../spells/index.js";
 import { DMG_COLORS, DMG_ICONS } from "../system/dmg-palette.js";
@@ -90,11 +91,12 @@ const NO_SELECTION = "Select a summon first: click its tile or its token.";
 // Default Look flag prefix per summon kind (see openDefaultLookDialog), matched on the base creature name.
 const LOOK_PREFIXES = [
     ["bloody tendril", "tendril"], ["skeletal lancer", "lancer"], ["recurring nightmare", "nightmare"],
-    ["living graveyard", "graveyard"], ["conglomerate", "conglom"], ["shed corpse", "shed"]
+    ["living graveyard", "graveyard"], ["conglomerate", "conglom"], ["shed corpse", "shed"],
+    ["perfected thrall", "perfected"], ["amalgamation", "amalgam"]
 ];
 const VIDEO_EXT = /\.(webm|mp4|m4v|ogv)$/i;
 
-/** The Default Look portrait (else image) the necromancer set for a summon kind, if any. */
+/** The Default Look portrait (else image) for a summon kind: the necromancer's own, else Outrider: Dramatis. */
 function defaultLookImage(actor, kindName) {
     const name = kindName.toLowerCase().trim();
     const prefix = name === "thrall" ? "defaultThrall" : LOOK_PREFIXES.find(([match]) => name.includes(match))?.[1];
@@ -102,7 +104,9 @@ function defaultLookImage(actor, kindName) {
     const portrait = actor.getFlag("necromancer-thrall-helper", `${prefix}Portrait`);
     if (portrait) return portrait;
     const img = actor.getFlag("necromancer-thrall-helper", `${prefix}Img`);
-    return img && !VIDEO_EXT.test(img) ? img : null;
+    if (img) return VIDEO_EXT.test(img) ? null : img;
+    if (actor.getFlag("necromancer-thrall-helper", `${prefix}RingSubject`)) return null;
+    return peekDramatisLook(actor, prefix)?.portrait ?? null;
 }
 
 export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -466,10 +470,10 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
                 c.hasConglomerateOfLimbs && spellBtn("Conglom.", "conjure-conglom-btn", "fa-hand-paper", { spell: "Conglomerate of Limbs", tip: "Conglomerate of Limbs", focus: true })
             ] },
             { title: "Zones & hazards", color: "#fb7185", buttons: [
-                c.hasBloodyTendrils && spellBtn(`Bloody Tendrils (${c.tendrilCount})`, "conjure-tendrils-btn", "fa-biohazard", { spell: "Bloody Tendrils", focus: true }),
+                c.hasBloodyTendrils && spellBtn("Bloody Tendrils", "conjure-tendrils-btn", "fa-biohazard", { spell: "Bloody Tendrils", focus: true }),
                 c.hasDreadMosquitoStorm && (c.activeStormCount
                     ? spellBtn("Dismiss Mosquito Swarm", "dismiss-storm-btn", "fa-times-circle")
-                    : spellBtn("Dread Mosquito Swarm", "dms-btn", "fa-bug", { spell: ["Dread Mosquito Swarm", "Dread Mosquito Storm"], focus: true })),
+                    : spellBtn("Dread Mosquitos", "dms-btn", "fa-bug", { spell: ["Dread Mosquito Swarm", "Dread Mosquito Storm"], tip: "Dread Mosquito Storm", focus: true })),
                 c.activeGoreCount && spellBtn("Dismiss Gore Field", "dismiss-gore-btn", "fa-ban"),
                 c.activeHordeCount && spellBtn("Move Horde", "sustain-horde-btn", "fa-arrows-alt"),
                 c.activeHordeCount && spellBtn("Dismiss Horde", "dismiss-horde-btn", "fa-ban"),

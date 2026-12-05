@@ -1,5 +1,6 @@
 import { notify } from "./notify.js";
 import { getFeatureChoices, getGrantedSlugs, resolveImagePath, listWildcardMatches, isWildcardPath, canBrowseFiles } from "./thrall-manager.js";
+import { dramatisActive } from "./dramatis-art.js";
 
 /**
  * Bloody Tendril zone: the PF2e Aura effect each tendril carries, and how it looks
@@ -27,7 +28,8 @@ export function getZoneConfig(actor) {
     const alpha = Number(saved.alpha);
     const scale = Number(saved.scale);
     return {
-        mode: ["outline", "dramatis", "custom"].includes(saved.mode) ? saved.mode : ZONE_DEFAULTS.mode,
+        // No saved choice: Outrider: Dramatis when that art is on for this necromancer.
+        mode: ["outline", "dramatis", "custom"].includes(saved.mode) ? saved.mode : (dramatisActive(actor) ? "dramatis" : ZONE_DEFAULTS.mode),
         customPath: typeof saved.customPath === "string" ? saved.customPath : "",
         alpha: Number.isFinite(alpha) ? Math.min(1, Math.max(0.05, alpha)) : ZONE_DEFAULTS.alpha,
         scale: Number.isFinite(scale) ? Math.min(5, Math.max(0.25, scale)) : ZONE_DEFAULTS.scale
