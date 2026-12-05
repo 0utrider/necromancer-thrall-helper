@@ -241,7 +241,9 @@ export async function applyCustomVisuals(payload, actor, typePrefix) {
             foundry.utils.setProperty(payload, "flags.necromancer-thrall-helper.portrait", set.portrait);
         }
     }
-    if (useRing !== undefined) {
+    // Paizo token pack art brings its own ring: the ring settings are for art set here.
+    const packLook = packArt && !img && !ringSubjectPath;
+    if (useRing !== undefined && !packLook) {
         payload.ring = payload.ring || {};
         payload.ring.enabled = useRing;
     }
@@ -252,7 +254,7 @@ export async function applyCustomVisuals(payload, actor, typePrefix) {
         payload.texture.scaleY = scale;
     }
     const effectiveRingScale = ringScale ?? scale;
-    if (effectiveRingScale !== undefined && payload.ring?.subject) {
+    if (effectiveRingScale !== undefined && payload.ring?.subject && !packLook) {
         payload.ring.subject.scale = effectiveRingScale;
     }
     applyDisplayName(payload, actor.getFlag("necromancer-thrall-helper", `${typePrefix}Name`));

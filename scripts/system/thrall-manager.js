@@ -740,7 +740,7 @@ export async function prepareThrallPayload(necroActor, presetId = "default", { e
     //   1. a custom look: the user's default art (a chosen portfolio profile never reaches here)
     //   2. the compendium Thrall's Paizo token pack art, if "Use Paizo Token Packs" is on and the pack is active
     //   3. the Default Art choice: Outrider: Dramatis (own scale, ring painted in) or the bundled art
-    let dramatis = false;
+    let dramatis = false, packLook = false;
     if (customImg) {
         tokenData.texture.src = customImg;
         if (tokenData.ring) {
@@ -750,6 +750,7 @@ export async function prepareThrallPayload(necroActor, presetId = "default", { e
     } else if (usePaizoArt(necroActor) && isPackArt(compendiumLook.src)) {
         tokenData.texture.src = compendiumLook.src;
         if (tokenData.ring?.subject && compendiumLook.subject) tokenData.ring.subject.texture = compendiumLook.subject;
+        packLook = !ringSubjectPath;
     } else if (!ringSubjectPath && await applyDramatisLook(tokenData, necroActor, "thrall")) {
         dramatis = true;
     } else {
@@ -757,8 +758,9 @@ export async function prepareThrallPayload(necroActor, presetId = "default", { e
     }
 
     // Dramatis art carries its own scale and a painted ring: these settings are for other art.
+    // Paizo token pack art carries its own ring, so only the image scale applies to it.
     if (!dramatis) {
-        if (useRing !== undefined) {
+        if (useRing !== undefined && !packLook) {
             tokenData.ring = tokenData.ring || {};
             tokenData.ring.enabled = useRing;
         }
@@ -768,7 +770,7 @@ export async function prepareThrallPayload(necroActor, presetId = "default", { e
             tokenData.texture.scaleY = imgScale;
         }
         const defaultRingScale = ringScaleFlag ?? imgScale;
-        if (defaultRingScale !== undefined && tokenData.ring?.subject) {
+        if (defaultRingScale !== undefined && tokenData.ring?.subject && !packLook) {
             tokenData.ring.subject.scale = defaultRingScale;
         }
     }

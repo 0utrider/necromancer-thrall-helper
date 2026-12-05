@@ -1,4 +1,4 @@
-import { artKind, BUNDLED_THRALL, usePaizoArt } from "../system/thrall-manager.js";
+import { artKind, BUNDLED_THRALL, usePaizoArt, isPackArt } from "../system/thrall-manager.js";
 import { notify } from "../system/notify.js";
 import { getZoneConfig, describeDramatisStyle } from "../system/tendril-zone.js";
 import { loadDramatisIndex, dramatisActive, dramatisTheme, dramatisZoneAlpha, peekDramatisArt } from "../system/dramatis-art.js";
@@ -64,6 +64,21 @@ export async function openDefaultLookDialog(actor) {
         map.ringSubject = map.img.replace(/Img$/, "RingSubject");
         map.name = map.img.replace(/Img$/, "Name");
     }
+
+    // Summon types whose source actor has art from an active Paizo token pack. Shed corpses and
+    // amalgamations start from the plain Thrall.
+    const packSources = { thrall: "Thrall", shed: "Thrall", amalgam: "Thrall", perfected: "Perfected Thrall", lancer: "Skeletal Lancer",
+        nightmare: "Recurring Nightmare", graveyard: "Living Graveyard", tendril: "Bloody Tendril", conglom: "Conglomerate of Limbs" };
+    const thrallPack = game.packs.get("necromancer-thrall-helper.necro-thralls");
+    const packIndex = thrallPack ? await thrallPack.getIndex({ fields: ["prototypeToken.texture.src"] }) : [];
+    const sourceArt = (name) => {
+        const world = name === "Thrall"
+            ? game.actors.find(a => a.name === name && a.getFlag("necromancer-thrall-helper", "isBaseThrall"))
+            : game.actors.find(a => a.name === name);
+        if (world) return world.prototypeToken?.texture?.src;
+        return foundry.utils.getProperty(packIndex.find(e => e.name === name) ?? {}, "prototypeToken.texture.src");
+    };
+    const packKinds = new Set(Object.entries(packSources).filter(([, name]) => isPackArt(sourceArt(name))).map(([key]) => key));
 
     const BUNDLED_PATHS = new Set(Object.values(BUNDLED_THRALL).filter(v => typeof v === "string"));
     const ownPath = (flag) => {
@@ -169,11 +184,11 @@ export async function openDefaultLookDialog(actor) {
                     <button type="button" class="img-picker-btn" data-target="${key}-subject-path" data-type="image"><i class="fas fa-file-import"></i></button>
                 </div>
                 <div class="own-art-settings" data-kind="${key}">
-                <div class="form-group">
+                <div class="form-group ring-setting">
                     <label>Enable Token Ring</label>
                     <input type="checkbox" id="${key}-ring-enabled" ${c.ring ? "checked" : ""}>
                 </div>
-                <small id="${key}-ring-hint"></small>
+                <small id="${key}-ring-hint" class="ring-setting"></small>
                 <div class="form-group">
                     <label>Image Scale</label>
                     <div class="scale-wrap">
@@ -181,14 +196,14 @@ export async function openDefaultLookDialog(actor) {
                         <input type="number" min="0.25" max="5" step="0.05" value="${c.scale}" id="${key}-scale-val" class="scale-num" data-slider="${key}-img-scale" title="Type an exact value">
                     </div>
                 </div>
-                <div class="form-group">
+                <div class="form-group ring-setting">
                     <label>Ring Subject Scale</label>
                     <div class="scale-wrap">
                         <input type="range" class="scale-slider" id="${key}-ring-scale" data-val-target="${key}-ring-scale-val" min="0.5" max="5" step="0.05" value="${c.ringScale ?? c.scale}" ${c.ringScale === undefined ? "disabled" : ""}>
                         <input type="number" min="0.5" max="5" step="0.05" value="${c.ringScale ?? c.scale}" id="${key}-ring-scale-val" class="scale-num" data-slider="${key}-ring-scale" title="Type an exact value" ${c.ringScale === undefined ? "disabled" : ""}>
                     </div>
                 </div>
-                <div class="form-group">
+                <div class="form-group ring-setting">
                     <label>Ring scale matches art scale</label>
                     <input type="checkbox" id="${key}-ring-link" ${c.ringScale === undefined ? "checked" : ""}>
                 </div>
@@ -307,13 +322,19 @@ export async function openDefaultLookDialog(actor) {
 
             // Dramatis art brings its own scale and painted ring, so the ring and scale settings only
             // matter for a summon once it has Token Art or a Ring Subject of its own (or pack art may win).
+            // Paizo token pack art brings its own ring too, so only Image Scale stays live for it.
             const syncArtRows = () => {
-                const dramatis = dialogHtml.find("#default-art").val() === "dramatis" && !paizoBox.is(":checked");
+                const dramatis = dialogHtml.find("#default-art").val() === "dramatis";
+                const paizo = paizoBox.is(":checked");
                 for (const key of Object.keys(configKeys)) {
                     const own = [`#${key}-img-path`, `#${key}-subject-path`].some(sel => dialogHtml.find(sel).val().trim());
-                    const unused = dramatis && !own && !!peekDramatisArt(actor, key);
-                    dialogHtml.find(`.own-art-settings[data-kind="${key}"]`).toggleClass("unused", unused)
+                    const pack = !own && paizo && packKinds.has(key);
+                    const unused = !own && !pack && dramatis && !!peekDramatisArt(actor, key);
+                    const rows = dialogHtml.find(`.own-art-settings[data-kind="${key}"]`);
+                    rows.toggleClass("unused", unused)
                         .attr("data-tooltip", unused ? "Outrider: Dramatis art uses its own scale and painted ring. These settings apply to Token Art or a Ring Subject set above." : null);
+                    rows.find(".ring-setting").toggleClass("unused", pack)
+                        .attr("data-tooltip", pack ? "Paizo token pack art has its own ring. The ring settings apply to Token Art or a Ring Subject set above." : null);
                 }
             };
             dialogHtml.find("#default-art, #use-paizo-art").on("change", syncArtRows);
